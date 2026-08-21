@@ -633,20 +633,27 @@ export default function LibraryHome() {
                                   {convertActions.map((a) => {
                                     const CvtIcon = actionIcon(a.convertIcon)
                                     return (
-                                      <Button
+                                      <span
                                         key={a.id}
-                                        variant="ghost"
-                                        size="sm"
-                                        className="h-6 gap-1 px-1.5 text-xs text-muted-foreground hover:text-primary"
+                                        role="button"
+                                        tabIndex={0}
+                                        className="inline-flex h-6 cursor-pointer select-none items-center gap-1 rounded-md px-1.5 text-xs text-muted-foreground hover:text-primary focus-visible:outline-none"
                                         onClick={(e) => {
                                           e.preventDefault()
                                           e.stopPropagation()
                                           a.onConvert?.(col, { libraryId: current.id, refresh, navigate, prompt, confirm })
                                         }}
+                                        onKeyDown={(e) => {
+                                          if (e.key === "Enter" || e.key === " ") {
+                                            e.preventDefault()
+                                            e.stopPropagation()
+                                            a.onConvert?.(col, { libraryId: current.id, refresh, navigate, prompt, confirm })
+                                          }
+                                        }}
                                       >
                                         {CvtIcon && <CvtIcon className="size-3" />}
                                         {t(a.convertLabel ?? "")}
-                                      </Button>
+                                      </span>
                                     )
                                   })}
                                 </span>
@@ -747,20 +754,27 @@ export default function LibraryHome() {
                               {convertActions.map((a) => {
                                 const CvtIcon = actionIcon(a.convertIcon)
                                 return (
-                                  <Button
+                                  <span
                                     key={a.id}
-                                    variant="ghost"
-                                    size="sm"
-                                    className="h-6 gap-1 px-1.5 text-xs text-muted-foreground hover:text-primary"
+                                    role="button"
+                                    tabIndex={0}
+                                    className="inline-flex h-6 cursor-pointer select-none items-center gap-1 rounded-md px-1.5 text-xs text-muted-foreground hover:text-primary focus-visible:outline-none"
                                     onClick={(e) => {
                                       e.preventDefault()
                                       e.stopPropagation()
                                       a.onConvert?.(col, { libraryId: current.id, refresh, navigate, prompt, confirm })
                                     }}
+                                    onKeyDown={(e) => {
+                                      if (e.key === "Enter" || e.key === " ") {
+                                        e.preventDefault()
+                                        e.stopPropagation()
+                                        a.onConvert?.(col, { libraryId: current.id, refresh, navigate, prompt, confirm })
+                                      }
+                                    }}
                                   >
                                     {CvtIcon && <CvtIcon className="size-3" />}
                                     {t(a.convertLabel ?? "")}
-                                  </Button>
+                                  </span>
                                 )
                               })}
                             </span>

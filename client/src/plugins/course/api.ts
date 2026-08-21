@@ -59,6 +59,6 @@ export const exportCourseUrl = (cid: string) => `${BASE}/plugins/course/${cid}/e
 
 /** 把文档类集合（笔记/知识库等）转为课程：kind=course + 转换标记（补丁字段）。 */
 export const convertCollection = (cid: string) =>
-  request<{ ok: boolean; collection: Folder }>(`/plugins/course/folders/${cid}/convert`, {
+  request<{ ok: boolean; collection: Folder }>(`/plugins/course/collections/${cid}/convert`, {
     method: "POST",
   })
