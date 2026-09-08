@@ -298,3 +298,30 @@ def test_config_masks_key_and_legacy_fallback(tmp_path):
     assert cfg.masked_key() == "sk***"
     pub = cfg.to_public()
     assert pub["apiKey"] == "sk***" and pub["apiKeyConfigured"] is True
+
+
+@pytest.mark.asyncio
+async def test_chat_openai_malformed_choices_raises_ai_error(tmp_path):
+    """远端返回 200 但结构非标准（error 体 / 空 choices）时抛 AIError，而不是 500。"""
+    gw = _make(tmp_path)
+    # 1) 无 choices，带 error 体
+    REPLIES.append({"error": {"message": "invalid_request"}})
+    try:
+        await gw.chat([{"role": "user", "content": "hi"}], plugin="ai_insight")
+        assert False, "应抛 AIError"
+    except Exception as e:
+        assert type(e).__name__ == "AIError", f"应抛 AIError，实际 {type(e).__name__}: {e}"
+    # 2) choices 空列表
+    REPLIES.append({"choices": []})
+    try:
+        await gw.chat([{"role": "user", "content": "hi"}], plugin="ai_insight")
+        assert False, "应抛 AIError"
+    except Exception as e:
+        assert type(e).__name__ == "AIError"
+    # 3) message 缺 content
+    REPLIES.append({"choices": [{"message": {"role": "assistant"}}]})
+    try:
+        await gw.chat([{"role": "user", "content": "hi"}], plugin="ai_insight")
+        assert False, "应抛 AIError"
+    except Exception as e:
+        assert type(e).__name__ == "AIError"

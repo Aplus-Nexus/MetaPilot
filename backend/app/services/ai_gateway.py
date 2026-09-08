@@ -27,6 +27,26 @@ def _strip_think(text: str) -> str:
     return re.sub(r"<think>.*?</think>", "", text, flags=re.DOTALL).strip()
 
 
+def _extract_chat_message(data, provider: str) -> str:
+    """从 OpenAI 兼容 /chat/completions 响应体中稳健提取正文。
+
+    远端偶发 200 但结构非标准（error 体 / choices 空 / message 缺 content）时，
+    抛出 AIError（调用方转 502/503），而不是裸 KeyError/TypeError 导致 500。
+    """
+    choices = data.get("choices") if isinstance(data, dict) else None
+    if not isinstance(choices, list) or not choices:
+        err = data.get("error") if isinstance(data, dict) else None
+        raise AIError(f"{provider} 返回了非预期结构（无 choices）：{json.dumps(err) if err is not None else 'empty'}")
+    first = choices[0]
+    msg = first.get("message") if isinstance(first, dict) else None
+    content = msg.get("content") if isinstance(msg, dict) else None
+    if content is None:
+        content = first.get("text")
+    if content is None:
+        raise AIError(f"{provider} 返回了非预期结构（message 无 content）")
+    return content if isinstance(content, str) else json.dumps(content, ensure_ascii=False)
+
+
 _THINK_START = "<think>"
 _THINK_END = "</think>"
 
@@ -265,9 +285,9 @@ class AIGateway:
                 resp = await client.post(url, headers={"Authorization": f"Bearer {self.config.api_key}"}, json=body)
                 resp.raise_for_status()
                 data = resp.json()
-        except httpx.HTTPError as e:
+        except (httpx.HTTPError, json.JSONDecodeError, ValueError) as e:
             raise AIError(f"云端 AI 调用失败（{self.config.base_url}）：{e}")
-        content = data["choices"][0]["message"]["content"]
+        content = _extract_chat_message(data, "云端 AI")
         usage = data.get("usage") or {}
         input_tokens = int(usage.get("prompt_tokens") or 0)
         cached_tokens = int((usage.get("prompt_tokens_details") or {}).get("cached_tokens") or 0)
@@ -318,9 +338,9 @@ class AIGateway:
                 resp = await client.post(url, json=body)
                 resp.raise_for_status()
                 data = resp.json()
-        except httpx.HTTPError as e:
+        except (httpx.HTTPError, json.JSONDecodeError, ValueError) as e:
             raise AIError(f"本地 LLM 服务不可用（{self.config.local_llm_url}）：{e}。请先在设置中下载并启动内置模型")
-        content = data["choices"][0]["message"]["content"]
+        content = _extract_chat_message(data, "本地 LLM")
         usage = data.get("usage") or {}
         return {"content": _strip_think(content),
                 "inputTokens": int(usage.get("prompt_tokens") or 0),
@@ -340,9 +360,9 @@ class AIGateway:
                 resp = await client.post(url, json=body)
                 resp.raise_for_status()
                 data = resp.json()
-        except httpx.HTTPError as e:
+        except (httpx.HTTPError, json.JSONDecodeError, ValueError) as e:
             raise AIError(f"ollama 不可用（{self.config.ollama_url}）：{e}。请启动 ollama 并在设置里选择 ollama 模式")
-        content = data["choices"][0]["message"]["content"]
+        content = _extract_chat_message(data, "ollama")
         usage = data.get("usage") or {}
         return {"content": _strip_think(content),
                 "inputTokens": int(usage.get("prompt_tokens") or 0),
