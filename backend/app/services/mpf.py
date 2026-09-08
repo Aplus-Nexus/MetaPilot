@@ -146,10 +146,30 @@ def _find_unresolved(data: dict) -> list[dict]:
     if data.get("type") != "doc":
         return []
     found = []
-    for col in data.get("folders", data.get("collections", [])):
-        for doc in col.get("documents", []):
-            for sec in doc.get("sections", []):
-                for b in sec.get("blocks", []):
+    folders = data.get("folders", data.get("collections"))
+    if not isinstance(folders, list):
+        return found
+    for col in folders:
+        if not isinstance(col, dict):
+            continue
+        docs = col.get("documents")
+        if not isinstance(docs, list):
+            continue
+        for doc in docs:
+            if not isinstance(doc, dict):
+                continue
+            secs = doc.get("sections")
+            if not isinstance(secs, list):
+                continue
+            for sec in secs:
+                if not isinstance(sec, dict):
+                    continue
+                blocks = sec.get("blocks")
+                if not isinstance(blocks, list):
+                    continue
+                for b in blocks:
+                    if not isinstance(b, dict):
+                        continue
                     plugin = block_plugin_required(b.get("type", ""))
                     if plugin:
                         found.append({
@@ -168,28 +188,58 @@ def _validate_doc(data: dict) -> list[str]:
     if not isinstance(folders, list):
         return ["doc 类型缺少 folders 数组"]
     for i, col in enumerate(folders):
-        if not isinstance(col, dict) or not col.get("name"):
+        if not isinstance(col, dict):
+            errors.append(f"folders[{i}] 不是对象")
+            continue
+        if not col.get("name"):
             errors.append(f"folders[{i}] 缺少 name")
-        for doc in col.get("documents", []):
+        docs = col.get("documents")
+        if docs is None:
+            continue
+        if not isinstance(docs, list):
+            errors.append(f"folders[{i}].documents 不是数组")
+            continue
+        for j, doc in enumerate(docs):
+            if not isinstance(doc, dict):
+                errors.append(f"folders[{i}].documents[{j}] 不是对象")
+                continue
             if not doc.get("name"):
                 errors.append(f"folders[{i}] 存在未命名的文档")
-            for sec in doc.get("sections", []):
-                if not sec.get("name"):
-                    errors.append(f"folders[{i}] 存在未命名的小节")
+            secs = doc.get("sections")
+            if secs is None:
+                continue
+            if not isinstance(secs, list):
+                errors.append(f"folders[{i}].documents[{j}].sections 不是数组")
+                continue
+            for k, sec in enumerate(secs):
+                if not isinstance(sec, dict) or not sec.get("name"):
+                    errors.append(f"folders[{i}].documents[{j}].sections[{k}] 缺少 name")
     return errors
 
 
 def _validate_canvas(data: dict) -> list[str]:
     canvas = data.get("canvas", {})
+    if not isinstance(canvas, dict):
+        return ["canvas 不是对象"]
     errors = []
     for key in ("nodes", "edges"):
         if not isinstance(canvas.get(key), list):
             errors.append(f"canvas 缺少 {key} 数组")
-    for i, node in enumerate(canvas.get("nodes", [])):
-        for field in ("id", "type", "x", "y", "width", "height"):
-            if field not in node:
-                errors.append(f"canvas.nodes[{i}] 缺少 {field}")
-                break
+    nodes = canvas.get("nodes", [])
+    if isinstance(nodes, list):
+        for i, node in enumerate(nodes):
+            if not isinstance(node, dict):
+                errors.append(f"canvas.nodes[{i}] 不是对象")
+                continue
+            for field in ("id", "type", "x", "y", "width", "height"):
+                if field not in node:
+                    errors.append(f"canvas.nodes[{i}] 缺少 {field}")
+                    break
+    edges = canvas.get("edges", [])
+    if isinstance(edges, list):
+        for i, edge in enumerate(edges):
+            if not isinstance(edge, dict):
+                errors.append(f"canvas.edges[{i}] 不是对象")
     return errors
 
 

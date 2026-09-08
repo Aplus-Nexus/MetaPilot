@@ -96,6 +96,29 @@ def test_parse_invalid():
     assert r["ok"] is False
 
 
+def test_parse_doc_malformed_nested_structure():
+    """doc/canvas 深层结构畸形（folder 非对象 / documents 非数组 / node 非对象等）时，
+    parse_mpf 应返回 errors 而不是抛 TypeError/AttributeError。"""
+    base = {"format": "meta-pilot", "formatVersion": 1, "type": "doc",
+            "folders": [None, "str", {"name": "正常课程", "documents": [
+                {"name": "文档A", "sections": [None, {"name": "节", "blocks": [None, "x", {}]}]},
+                "not-a-doc",
+                {"name": "文档B", "sections": "not-a-list"},
+            ]}]}
+    r = mpf_service.parse_mpf(json.dumps(base, ensure_ascii=False))
+    assert r["ok"] is False
+    assert r["errors"], "应报告结构错误而非崩溃"
+    # canvas.nodes 元素非对象
+    c = {"format": "meta-pilot", "formatVersion": 1, "type": "canvas",
+         "canvas": {"nodes": [None, {"id": "n1", "type": "text", "x": 0, "y": 0, "width": 1, "height": 1}], "edges": [None]}}
+    rc = mpf_service.parse_mpf(json.dumps(c, ensure_ascii=False))
+    assert rc["ok"] is False and rc["errors"]
+    # canvas 本身非对象
+    c2 = {"format": "meta-pilot", "formatVersion": 1, "type": "canvas", "canvas": "oops"}
+    rc2 = mpf_service.parse_mpf(json.dumps(c2, ensure_ascii=False))
+    assert rc2["ok"] is False and rc2["errors"]
+
+
 def test_storage_migrates_old_json_to_mpf():
     # 写入一个旧 .json 库文件，验证读取时自动迁移为 .mpf
     lib = client.post("/api/libraries", json={"name": "旧库"}).json()
