@@ -26,11 +26,8 @@ const MAX_H = 1200
  * ② 支持全屏。
  */
 export function InteractiveBlock({ collectionId, block }: Props) {
-  // 动态交互 HTML（mode="dynamic"）：四个前端埋点接口 + AI 评判结果页
-  if (block.mode === "dynamic") {
-    return <DynamicInteractiveBlock collectionId={collectionId} block={block} />
-  }
-
+  // 注意：hooks 必须无条件调用（rules-of-hooks）。动态/静态分发放在全部 hooks 之后，
+  // 否则同一组件实例在两种 mode 间切换时会因 hooks 数量变化导致 React 崩溃。
   const t = useT()
   const [expanded, setExpanded] = useState(false)
   const [height, setHeight] = useState(block.height ?? 480)
@@ -79,6 +76,12 @@ export function InteractiveBlock({ collectionId, block }: Props) {
       window.clearInterval(poll)
     }
   }, [autoMode, expanded, file, measure])
+
+  if (block.mode === "dynamic") {
+    // 动态交互 HTML（mode="dynamic"）：四个前端埋点接口 + AI 评判结果页。
+    // 放在全部 hooks 之后 return，保证动态/静态模式切换时 hooks 顺序稳定。
+    return <DynamicInteractiveBlock collectionId={collectionId} block={block} />
+  }
 
   // 拖拽调整高度
   function onDragStart(e: React.PointerEvent) {
