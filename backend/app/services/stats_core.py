@@ -22,7 +22,11 @@ class StatsCoreService:
         self.store = store  # LibraryStore（用于字数统计）
 
     def _load(self) -> dict:
-        return _read_json(self.path, {"events": []})
+        data = _read_json(self.path, None)
+        # 文件缺失/畸形/结构异常时按空事件表处理，避免相关 API 全量 500
+        if not isinstance(data, dict) or not isinstance(data.get("events"), list):
+            return {"events": []}
+        return data
 
     def _save(self, data: dict) -> None:
         _write_json(self.path, data)
@@ -49,7 +53,10 @@ class StatsCoreService:
     def remove_collection(self, cid: str) -> None:
         with self.lock:
             data = self._load()
-            data["events"] = [e for e in data["events"] if e["cid"] != cid]
+            data["events"] = [
+                e for e in data["events"]
+                if not isinstance(e, dict) or e.get("cid") != cid
+            ]
             self._save(data)
 
     # ---- 字数统计（遍历库树） ----
@@ -101,6 +108,11 @@ class StatsCoreService:
     def summary(self) -> dict:
         data = self._load()
         events = data["events"]
+
+        # 清洗坏事件（非 dict 或缺关键字段的早期/手改残留），避免后续统计裸 KeyError
+        def _well_formed(e) -> bool:
+            return isinstance(e, dict) and all(k in e for k in ("cid", "docId", "docName", "at", "durationSec"))
+        events = [e for e in events if _well_formed(e)]
 
         # 过滤指向不存在课程的访问事件（如测试残留数据），并记录最新文档名
         valid_cids, doc_names = self._lib_tree()

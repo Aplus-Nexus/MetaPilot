@@ -15,7 +15,11 @@ class StatsStore:
         self.lock = threading.Lock()
 
     def _load(self) -> dict:
-        return _read_json(self.path, {"sessions": []})
+        data = _read_json(self.path, None)
+        # 文件缺失/畸形/结构异常时按空会话表处理，避免相关 API 全量 500
+        if not isinstance(data, dict) or not isinstance(data.get("sessions"), list):
+            return {"sessions": []}
+        return data
 
     def _save(self, data: dict) -> None:
         _write_json(self.path, data)

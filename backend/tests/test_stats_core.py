@@ -103,3 +103,27 @@ def test_visit_independent_of_course_plugin():
     assert r.status_code == 200
     assert client.get("/api/stats/core/summary").json()["totalVisits"] == 1
     client.post("/api/plugins/course/enable")
+
+
+def test_summary_tolerates_corrupt_events():
+    """stats_core.json 含畸形事件（非 dict / 缺字段）时 summary 仍 200，不 500。"""
+    lib = client.post("/api/libraries", json={"name": "库"}).json()
+    col = client.post(f"/api/libraries/{lib['id']}/collections",
+                      json={"name": "文档集", "kind": "note"}).json()
+    d1 = _make_doc(col["id"], "文档A")
+    # 注入一条合法事件，随后混入坏事件
+    client.post("/api/stats/core/visit", json={
+        "collectionId": col["id"], "documentId": d1["id"], "documentName": "文档A", "durationSec": 5,
+    })
+    from app.services import stats_core as _sc
+    sc = _sc.stats_core_service
+    with sc.lock:
+        data = sc._load()
+        data["events"].append("garbage")
+        data["events"].append({"cid": col["id"], "docId": d1["id"], "docName": "文档A"})  # 缺 at/durationSec
+        sc._save(data)
+    r = client.get("/api/stats/core/summary")
+    assert r.status_code == 200, f"summary 不应 500: {r.status_code} {r.text}"
+    body = r.json()
+    assert body["totalVisits"] == 1
+    assert body["totalDurationSec"] == 5, "坏事件不应计入统计"

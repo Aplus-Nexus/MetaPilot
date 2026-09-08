@@ -246,7 +246,11 @@ class LibraryStore:
 
     def get_default_target(self) -> dict:
         """全局默认保存目标：{kind: library|symlink, id}；未设置时为空串。"""
-        return _read_json(self.root / "default_target.json", {"kind": "", "id": ""})
+        data = _read_json(self.root / "default_target.json", None)
+        if not isinstance(data, dict):
+            # 文件畸形/结构异常：视为未设置默认目标
+            return {"kind": "", "id": ""}
+        return data
 
     def set_default_target(self, kind: str, target_id: str) -> dict:
         """设置默认保存目标（唯一）：库或软链接都经此登记，AI 洞察等插件读取。"""
