@@ -423,3 +423,28 @@ def test_system_open_command(monkeypatch):
         SymlinkService._system_open(fake, "open")
         assert popen_calls[1][0] == "xdg-open"
         assert popen_calls[1][1] == os.path.normpath(str(fake))
+
+
+def test_corrupt_mounts_json_falls_back_to_empty():
+    """mounts.json 内容畸形（非法 JSON / 非 dict / 无 mounts key）时，
+    /api/plugins/symlink/mounts 应返回空列表而非 500。"""
+    # 非法 JSON
+    (_root_tmp / "mounts.json").write_text("{ not json !!", encoding="utf-8")
+    assert client.get("/api/plugins/symlink/mounts").status_code == 200
+    assert client.get("/api/plugins/symlink/mounts").json() == []
+    # 合法 JSON 但非 dict
+    (_root_tmp / "mounts.json").write_text("[1,2,3]", encoding="utf-8")
+    assert client.get("/api/plugins/symlink/mounts").json() == []
+    # dict 但无 mounts key
+    (_root_tmp / "mounts.json").write_text('{"foo": 1}', encoding="utf-8")
+    assert client.get("/api/plugins/symlink/mounts").json() == []
+
+
+def test_mount_file_illegal_rel_not_500():
+    """包含 NUL 空字节等非法相对路径时返回 4xx 而不是 500。"""
+    root = _make_mount_tree()
+    m = client.post("/api/plugins/symlink/mounts", json={"name": "m", "root": root}).json()
+    mid = m["id"]
+    for bad in ["\x00", "a\x00b", "docs/\x00.md"]:
+        r = client.get(f"/api/plugins/symlink/mounts/{mid}/file", params={"path": bad})
+        assert r.status_code == 400, f"path={bad!r} -> {r.status_code} {r.text}"
