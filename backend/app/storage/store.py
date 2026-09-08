@@ -33,8 +33,12 @@ def gen_id() -> str:
 def _read_json(path: Path, default: Any):
     if not path.exists():
         return default
-    with path.open("r", encoding="utf-8") as f:
-        return json.load(f)
+    try:
+        with path.open("r", encoding="utf-8") as f:
+            return json.load(f)
+    except (json.JSONDecodeError, UnicodeDecodeError, OSError, ValueError):
+        # 文件内容畸形/不可读时兜底返回默认值，避免单文件损坏导致相关 API 全量 500
+        return default
 
 
 def _write_json(path: Path, data: Any) -> None:
@@ -103,7 +107,12 @@ class LibraryStore:
 
     # ---- 内部 ----
     def _load_index(self) -> list[dict]:
-        return _read_json(self.index_path, {"libraries": []})["libraries"]
+        data = _read_json(self.index_path, None)
+        if not isinstance(data, dict):
+            # 文件存在但结构畸形（非 dict）：按空库处理，避免相关 API 全量 500
+            return []
+        items = data.get("libraries")
+        return items if isinstance(items, list) else []
 
     def _save_index(self, items: list[dict]) -> None:
         _write_json(self.index_path, {"libraries": items})
@@ -153,7 +162,10 @@ class LibraryStore:
             "folders": _folders(lib),
         }
         mpf_path = self._lib_path(lib["id"])
-        mpf_path.write_text(mpf_service.serialize_mpf(doc), encoding="utf-8")
+        # 原子写：先写临时文件再替换，避免写入中途崩溃/断电留下半写文件导致库解析失败
+        tmp = mpf_path.with_suffix(mpf_path.suffix + ".tmp")
+        tmp.write_text(mpf_service.serialize_mpf(doc), encoding="utf-8")
+        tmp.replace(mpf_path)
         self._refresh_index_item(lib)
 
     def _refresh_index_item(self, lib: dict) -> None:
