@@ -50,6 +50,8 @@ class CourseImporter:
                         if not sec.get("name"):
                             errors.append("存在未命名的小节（知识点）")
                         for b in sec.get("blocks", []):
+                            if not isinstance(b, dict) or not b.get("type"):
+                                errors.append("存在缺少 type 字段的块（非法块）")
                             if b.get("type") == "interactive" and not b.get("file"):
                                 errors.append("interactive 块缺少 file 字段")
         return errors
@@ -70,11 +72,13 @@ class CourseImporter:
         package_id = manifest.get("id") or gen_id()
 
         # 目标库
+        created_library = False
         if library_id:
             lib = self.store.get_library(library_id)
         else:
             lib_name = (manifest.get("library") or {}).get("name") or manifest["name"]
             lib = self.store.create_library(lib_name, (manifest.get("library") or {}).get("description", ""))
+            created_library = True
 
         # 若已有同 packageId 的课程则替换
         existing = None
@@ -86,27 +90,42 @@ class CourseImporter:
             self.store.delete_folder(existing["id"])
 
         created = []
-        for col_data in manifest.get("folders", manifest.get("collections", [])):
-            col = self.store.create_folder(lib["id"], {
-                "name": col_data["name"],
-                "kind": col_data.get("kind", "course"),
-                "description": col_data.get("description", ""),
-                "author": col_data.get("author", manifest.get("author", "")),
-                "version": col_data.get("version", manifest.get("version", "1.0.0")),
-                "formatVersion": manifest.get("formatVersion", FORMAT_VERSION),
-            })
-            col["packageId"] = package_id
-            self.store.update_folder(col["id"], {"packageId": package_id})
-            for doc_data in col_data.get("documents", []):
-                doc = self.store.create_document(col["id"], {
-                    "name": doc_data["name"],
-                    "docType": doc_data.get("docType", "study"),
+        try:
+            for col_data in manifest.get("folders", manifest.get("collections", [])):
+                col = self.store.create_folder(lib["id"], {
+                    "name": col_data["name"],
+                    "kind": col_data.get("kind", "course"),
+                    "description": col_data.get("description", ""),
+                    "author": col_data.get("author", manifest.get("author", "")),
+                    "version": col_data.get("version", manifest.get("version", "1.0.0")),
+                    "formatVersion": manifest.get("formatVersion", FORMAT_VERSION),
                 })
-                for sec_data in doc_data.get("sections", []):
-                    sec = self.store.create_section(doc["id"], {"name": sec_data["name"]})
-                    for block_data in sec_data.get("blocks", []):
-                        self.store.add_block(sec["id"], block_data)
-            created.append({"collectionId": col["id"], "name": col["name"]})
+                col["packageId"] = package_id
+                self.store.update_folder(col["id"], {"packageId": package_id})
+                for doc_data in col_data.get("documents", []):
+                    doc = self.store.create_document(col["id"], {
+                        "name": doc_data["name"],
+                        "docType": doc_data.get("docType", "study"),
+                    })
+                    for sec_data in doc_data.get("sections", []):
+                        sec = self.store.create_section(doc["id"], {"name": sec_data["name"]})
+                        for block_data in sec_data.get("blocks", []):
+                            self.store.add_block(sec["id"], block_data)
+                created.append({"collectionId": col["id"], "name": col["name"]})
+        except Exception:
+            # 中途失败回滚：清理本次已建内容，避免半导入残留脏数据。
+            # 库是本流程新建且无其它内容时一并删除，否则仅删本次集合。
+            for item in created:
+                try:
+                    self.store.delete_folder(item["collectionId"])
+                except Exception:
+                    pass
+            if not library_id and created_library:
+                try:
+                    self.store.delete_library(lib["id"])
+                except Exception:
+                    pass
+            raise
 
         # 资产落盘
         col_dir = self.assets_dir / created[0]["collectionId"]

@@ -187,3 +187,33 @@ def test_export_course_zip():
         manifest = json.loads(zf.read("manifest.json"))
         assert manifest["id"] == "demo-course"
         assert manifest["folders"][0]["documents"][0]["sections"][0]["blocks"][0]["type"] == "markdown"
+
+
+def test_import_rollback_on_malformed_block():
+    """manifest 中某块缺 type（非法块）导致导入中途失败时，
+    本次已创建的库/课程不应残留（半导入回滚）。
+    validate 前置拦截应返回 400，且不产生任何残留。"""
+    bad = sample_manifest()
+    bad["collections"].append({
+        "name": "半成品课程",
+        "kind": "course",
+        "documents": [{
+            "name": "第X章",
+            "docType": "study",
+            "sections": [{
+                "name": "知识点",
+                "blocks": [{"content": "缺 type 的块"}],  # 无 type -> validate 拦截
+            }],
+        }],
+    })
+    z = make_zip(bad)
+    before = len(client.get("/api/libraries").json())
+    r = client.post(
+        "/api/plugins/course/import",
+        files={"file": ("bad.zip", z, "application/zip")},
+    )
+    assert r.status_code == 400, f"畸形包应返回 400 而非 {r.status_code}: {r.text}"
+    libs = client.get("/api/libraries").json()
+    assert len(libs) == before, "导入失败后不应残留新建库/课程"
+    names = [l["name"] for l in libs]
+    assert "专业库" not in names, "导入失败后不应残留半导入库"
