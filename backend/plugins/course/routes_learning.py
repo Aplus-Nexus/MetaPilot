@@ -8,7 +8,7 @@ from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import FileResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, field_validator
 
 from app.plugins.base import requires_plugin
 from app.services.ai_grader import AIGrader
@@ -77,6 +77,19 @@ class SessionIn(BaseModel):
     startAt: str = ""
     endAt: str = ""
     durationSec: int = 0
+
+    @field_validator("startAt", "endAt")
+    @classmethod
+    def _check_time(cls, v: str) -> str:
+        """时间串非空时必须是合法 ISO 8601；否则 422 拒绝，
+        防止非法 startAt 写入后污染统计 summary（曾经导致持续 500）。"""
+        if v:
+            try:
+                from datetime import datetime
+                datetime.fromisoformat(v)
+            except ValueError:
+                raise ValueError(f"非法时间格式: {v!r}，应为 ISO 8601")
+        return v
 
 
 def _stats(request: Request) -> StatsStore:

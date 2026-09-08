@@ -58,7 +58,8 @@ class StatsStore:
             try:
                 d = datetime.fromisoformat(start_str).date()
             except Exception:
-                return True
+                # 非法时间字符串：视为不在任何范围内，避免污染统计
+                return False
             if range_ == "today":
                 return d == today
             if range_ == "week":
@@ -72,7 +73,11 @@ class StatsStore:
         daily: dict[str, int] = {}
         per_collection: dict[str, int] = {}
         for s in filtered:
-            d = datetime.fromisoformat(s["startAt"]).date().isoformat()
+            try:
+                d = datetime.fromisoformat(s["startAt"]).date().isoformat()
+            except Exception:
+                # 坏 startAt 记录（如被注入的非法字符串）：容错跳过，避免整库 summary 500
+                continue
             daily[d] = daily.get(d, 0) + s["durationSec"]
             cid = s.get("collectionId") or "unknown"
             per_collection[cid] = per_collection.get(cid, 0) + s["durationSec"]
