@@ -659,3 +659,57 @@ def test_embedding_status_models_and_health(monkeypatch):
 def test_embedding_start_rejects_unknown_model():
     r = client.post("/api/plugins/ai_insight/embedding/start", json={"model": "nope/model"})
     assert r.status_code == 400
+
+
+def test_ask_stale_index_dim_mismatch_returns_409():
+    """索引 vectorDim 与当前 embedding 维度不一致（模型切换后未重建）时，
+    ask 应返回 409（触发前端重建）而不是 500/502。"""
+    import numpy as np
+    from plugins.ai_insight.service import NotIndexedError
+
+    t = _make_library()
+    key = f"lib_{t['lib']['id']}"
+    client.post("/api/plugins/ai_insight/index", json={
+        "sources": [{"type": "library", "id": t['lib']['id']}],
+    })
+    _wait_indexed([key])
+    # 篡改 meta.json 的 vectorDim，模拟旧 embedding 模型（维度不同）建的索引
+    ai_dir = app.state.ai_insight.data_dir
+    meta_path = ai_dir / key / "meta.json"
+    meta = json.loads(meta_path.read_text(encoding="utf-8"))
+    meta["vectorDim"] = 8  # 与 FakeGateway 4 维不一致
+    meta_path.write_text(json.dumps(meta), encoding="utf-8")
+    # 同时把 npy 改成 8 列，让维度冲突真实发生在 vstack/search 前
+    vec_path = ai_dir / key / "vectors.npy"
+    arr = np.load(vec_path)
+    arr8 = np.pad(arr, ((0, 0), (0, 4)))
+    np.save(vec_path, arr8)
+
+    r = client.post("/api/plugins/ai_insight/ask", json={
+        "question": "问题：什么是傅里叶变换？", "sources": [{"type": "library", "id": t['lib']['id']}],
+        "mode": "assist",
+    })
+    assert r.status_code == 409, f"维度不一致应 409 触发重建，实际 {r.status_code}: {r.text[:200]}"
+
+
+def test_corrupt_index_meta_returns_status_not_500():
+    """索引 meta.json 半写/损坏时 status 返回 corrupt 标记（不 500），ask 走 409 重建。"""
+    t = _make_library()
+    key = f"lib_{t['lib']['id']}"
+    client.post("/api/plugins/ai_insight/index", json={
+        "sources": [{"type": "library", "id": t['lib']['id']}],
+    })
+    _wait_indexed([key])
+    meta_path = app.state.ai_insight.data_dir / key / "meta.json"
+    meta_path.write_text("{ not valid json !!", encoding="utf-8")
+    # status 不 500，报 corrupt
+    st = client.get(f"/api/plugins/ai_insight/index/{key}/status")
+    assert st.status_code == 200, st.text
+    assert st.json().get("corrupt") is True
+    assert st.json().get("indexed") is False
+    # ask 触发 409（重建）
+    r = client.post("/api/plugins/ai_insight/ask", json={
+        "question": "问题：什么是傅里叶变换？", "sources": [{"type": "library", "id": t['lib']['id']}],
+        "mode": "assist",
+    })
+    assert r.status_code == 409, f"损坏索引 ask 应 409，实际 {r.status_code}: {r.text[:200]}"
