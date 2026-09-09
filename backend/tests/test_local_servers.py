@@ -103,3 +103,38 @@ def test_start_launches_process(tmp_path, monkeypatch):
     # 停止
     stop = mgr.stop("llm")
     assert stop["ok"] is True
+
+
+def test_start_does_not_spawn_duplicates_while_starting(tmp_path, monkeypatch):
+    """服务未就绪但已有进程在加载中时，重复 start 不得再拉新进程（防轮询反复拉起）。"""
+    monkeypatch.setattr("app.services.local_servers.LocalServersManager._port_alive", lambda self, url: False)
+
+    calls: list = []
+
+    class FakeProc:
+        pid = 12345
+
+        def poll(self):
+            return None  # 存活（加载中）
+
+        def terminate(self):
+            self.pid = None
+
+    def _fake_popen(cmd, **kw):
+        calls.append(cmd)
+        return FakeProc()
+
+    monkeypatch.setattr("app.services.local_servers.subprocess.Popen", _fake_popen)
+    mgr = _make(tmp_path)
+    r1 = mgr.start("llm", wait_ready=False)
+    assert r1["started"] is True
+    # 第二次 start：应命中 _starting 去重，不再 Popen
+    r2 = mgr.start("llm", wait_ready=False)
+    assert r2["started"] is True
+    assert len(calls) == 1, f"应只拉一次进程，实际 {len(calls)}"
+    assert r2["pid"] == 12345
+    # 停掉后再 start 可重新拉
+    mgr.stop("llm")
+    r3 = mgr.start("llm", wait_ready=False)
+    assert r3["started"] is True
+    assert len(calls) == 2, f"stop 后应可重拉，实际 {len(calls)}"

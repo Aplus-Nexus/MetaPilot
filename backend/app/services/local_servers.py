@@ -35,6 +35,8 @@ class LocalServersManager:
         self._procs: dict[str, subprocess.Popen] = {}
         self._downloads: dict[str, dict] = {}  # kind → {status, model, error}
         self._lock = threading.Lock()
+        # 已 Popen 但端口尚未就绪的服务（防轮询端点反复拉起多个同名进程）
+        self._starting: dict[str, subprocess.Popen] = {}
 
     # ---------------- 元信息 ----------------
 
@@ -116,27 +118,35 @@ class LocalServersManager:
         if self._port_alive(m["url"]):
             return {"started": True, "pid": 0, "message": f"复用已在 {m['url']} 运行的服务"}
 
-        conda = shutil.which("conda")
-        if getattr(sys, "frozen", False) and not conda:
-            # 桌面打包（PyInstaller）下 sys.executable 是后端可执行文件本身，不是 Python 解释器，
-            # 直接拉起会变成第二个后端实例 —— 本地模型服务需 conda 环境（或安装目录外置 Python 不可行），显式提示。
-            return {"started": False, "error": "桌面版启动本地模型服务需要 conda 环境（见 .env CONDA_ENV），请先安装 conda 或改用云端 AI"}
-        if not conda:
-            cmd = [sys.executable, str(m["script"]), "--port", str(self._port(m["url"])), "--model", model]
-            launcher = "当前 Python"
-        else:
-            cmd = [conda, "run", "-n", settings.conda_env, "python",
-                   str(m["script"]), "--port", str(self._port(m["url"])), "--model", model]
-            launcher = f"conda 环境 {settings.conda_env}"
+        with self._lock:
+            pending = self._starting.get(kind)
+            if pending is not None and pending.poll() is None:
+                # 已有进程在启动/加载中（端口尚未就绪）→ 不重复拉起
+                return {"started": True, "pid": pending.pid,
+                        "message": "服务启动中（首次运行需下载/加载模型，可稍后查询状态）"}
 
-        try:
-            proc = subprocess.Popen(
-                cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                cwd=str(SCRIPTS_DIR.parent),
-            )
-        except Exception as e:
-            return {"started": False, "error": f"启动失败: {e}"}
-        self._procs[kind] = proc
+            conda = shutil.which("conda")
+            if getattr(sys, "frozen", False) and not conda:
+                # 桌面打包（PyInstaller）下 sys.executable 是后端可执行文件本身，不是 Python 解释器，
+                # 直接拉起会变成第二个后端实例 —— 本地模型服务需 conda 环境（或安装目录外置 Python 不可行），显式提示。
+                return {"started": False, "error": "桌面版启动本地模型服务需要 conda 环境（见 .env CONDA_ENV），请先安装 conda 或改用云端 AI"}
+            if not conda:
+                cmd = [sys.executable, str(m["script"]), "--port", str(self._port(m["url"])), "--model", model]
+                launcher = "当前 Python"
+            else:
+                cmd = [conda, "run", "-n", settings.conda_env, "python",
+                       str(m["script"]), "--port", str(self._port(m["url"])), "--model", model]
+                launcher = f"conda 环境 {settings.conda_env}"
+
+            try:
+                proc = subprocess.Popen(
+                    cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                    cwd=str(SCRIPTS_DIR.parent),
+                )
+            except Exception as e:
+                return {"started": False, "error": f"启动失败: {e}"}
+            self._procs[kind] = proc
+            self._starting[kind] = proc
 
         if not wait_ready:
             return {"started": True, "pid": proc.pid,
@@ -144,8 +154,10 @@ class LocalServersManager:
 
         for _ in range(60):
             if proc.poll() is not None:
+                self._starting.pop(kind, None)
                 return {"started": False, "error": f"服务进程退出（{kind}），请检查 conda 环境依赖"}
             if self._port_alive(m["url"]):
+                self._starting.pop(kind, None)
                 return {"started": True, "pid": proc.pid, "message": f"已用 {launcher} 启动"}
             time.sleep(1)
         return {"started": True, "pid": proc.pid,
@@ -153,8 +165,10 @@ class LocalServersManager:
 
     def stop(self, kind: str) -> dict:
         proc = self._procs.pop(kind, None)
-        if proc is not None and proc.poll() is None:
-            proc.terminate()
+        pending = self._starting.pop(kind, None)
+        for p in (proc, pending):
+            if p is not None and p.poll() is None:
+                p.terminate()
         return {"ok": True, "kind": kind}
 
 
