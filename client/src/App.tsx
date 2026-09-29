@@ -4,7 +4,6 @@ import { Route, Routes, useLocation } from "react-router-dom"
 import AppLayout from "@/components/layout/AppLayout"
 import ErrorBoundary from "@/components/layout/ErrorBoundary"
 import LibraryHome from "@/pages/LibraryHome"
-import LibraryDetail from "@/pages/LibraryDetail"
 import CanvasPage from "@/pages/CanvasPage"
 import LearnPage from "@/pages/LearnPage"
 import EditPage from "@/pages/EditPage"
@@ -42,7 +41,6 @@ export default function App() {
       >
         {/* 核心路由：文档库与系统页面 */}
         <Route path="/" element={<LibraryHome />} />
-        <Route path="/library/:lid" element={<LibraryDetail />} />
         <Route path="/tutorials" element={<TutorialsPage />} />
         <Route path="/plugins" element={<PluginsPage />} />
         <Route path="/settings" element={<SettingsPage />} />

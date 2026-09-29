@@ -11,7 +11,7 @@
 
 ## 2. 插件商店
 
-> 依赖 `.env` 的 `PLUGIN_STORE_URL`（未配置时返回 400 + 提示）。商店服务独立部署，见 `plugins-store/` 与 [04-插件开发指南.md](04-插件开发指南.md) §10。
+> 依赖 `.env` 的 `PLUGIN_STORE_URL`（未配置时返回 400 + 提示）。商店服务独立部署，见 `plugins-store/` 与 [04-插件开发指南.md](../../backend-plugins-repo/docs/04-插件开发指南.md) §10。
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
@@ -98,7 +98,7 @@
 
 ## 8. AI 洞察插件（ai_insight）
 
-见 [05-AI洞察插件.md](05-AI洞察插件.md)：`resources` / `resources/symlink/{mid}/tree` / `index`（异步+进度） / `index/{key}/status` / `ask`（四模式） / `plan`（洞察规划生成） / `embedding-status` / `embedding/start` / `embedding/stop`，前缀 `/api/plugins/ai_insight`。
+见 [05-AI洞察插件.md](../../backend-plugins-repo/docs/05-AI洞察插件.md)：`resources` / `resources/symlink/{mid}/tree` / `index`（异步+进度） / `index/{key}/status` / `ask`（四模式） / `plan`（洞察规划生成） / `embedding-status` / `embedding/start` / `embedding/stop`，前缀 `/api/plugins/ai_insight`。
 
 ## 9. 错误约定
 
