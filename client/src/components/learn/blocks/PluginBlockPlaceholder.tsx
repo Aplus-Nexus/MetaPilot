@@ -4,6 +4,7 @@ import { ChevronDown, Puzzle } from "lucide-react"
 import { useT } from "@/i18n"
 import type { Block } from "@/lib/api"
 import { cn } from "@/lib/utils"
+import { NoticeDashed } from "@/components/ui/notice"
 import { Badge } from "@/components/ui/badge"
 
 interface Props {
@@ -22,8 +23,8 @@ export function PluginBlockPlaceholder({ block, pluginId, pluginName }: Props) {
   const { id: _id, type, ...data } = block
 
   return (
-    <div className="notice-dashed flex flex-wrap items-center gap-2">
-      <div className="flex flex-wrap items-center gap-2">
+    <NoticeDashed className="flex-col items-start">
+      <div className="flex w-full flex-wrap items-center gap-2">
         <Puzzle className="size-4 text-warning-foreground" />
         <span className="text-sm">
           {t("core.learn.blockDepPrefix")}<code className="rounded bg-muted px-1 text-xs">{type}</code>{t("core.learn.blockDepMid")}
@@ -46,6 +47,6 @@ export function PluginBlockPlaceholder({ block, pluginId, pluginName }: Props) {
           {JSON.stringify(data, null, 2)}
         </pre>
       )}
-    </div>
+    </NoticeDashed>
   )
 }

@@ -224,6 +224,10 @@ class LibraryStore:
         """库摘要列表：默认且置顶 → 最前；置顶 → 其次；默认（未置顶）→ 紧随置顶组；其余保持创建顺序。
 
         isDefault 实时从默认保存目标派生（index 缓存中的旧值可能过期，不依赖）。
+
+        firstSectionId 回填：索引条目只在库被写时（_save_lib → _refresh_index_item）
+        刷新，故升级前建的库在 index.json 里没有该键。此时从库文件实时计算并回写索引，
+        否则「阅读」直达入口对存量库永久失效（前端字段为可选，不会报错，只会静默不生效）。
         """
         items = self._load_index()
         dt = self.get_default_target()
@@ -231,12 +235,45 @@ class LibraryStore:
         for it in items:
             it["isDefault"] = it["id"] == default_id
 
+        if self._backfill_first_section_ids(items):
+            self._save_index(items)
+
         def sort_key(it: dict) -> int:
             pinned = bool(it.get("pinned"))
             is_default = bool(it.get("isDefault"))
             return 0 if (pinned and is_default) else (1 if pinned else (2 if is_default else 3))
 
         return sorted(items, key=sort_key)
+
+    def _backfill_first_section_ids(self, items: list[dict]) -> bool:
+        """为缺 firstSectionId 键的索引条目实时补齐（按库文件计算）。
+
+        返回是否发生回填（仅在有改动时让调用方落盘，避免每次读列表都写文件）。
+        库文件缺失/损坏时跳过该库并保留原条目，不因单个坏库让整个列表 500。
+        """
+        changed = False
+        for it in items:
+            folders = it.get("folders")
+            if not isinstance(folders, list) or not folders:
+                continue
+            if all(isinstance(f, dict) and "firstSectionId" in f for f in folders):
+                continue  # 已是新格式，无需回填
+            try:
+                lib = self._load_lib(it["id"])
+            except (KeyError, OSError, ValueError):
+                continue
+            computed = [
+                {
+                    "id": f["id"],
+                    "name": f["name"],
+                    "kind": f.get("kind", "note"),
+                    "firstSectionId": _first_section_id(f),
+                }
+                for f in _folders(lib)
+            ]
+            it["folders"] = computed
+            changed = True
+        return changed
 
     def get_library(self, lid: str) -> dict:
         return self._load_lib(lid)

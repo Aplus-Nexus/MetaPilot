@@ -23,6 +23,7 @@ import { Badge } from "@/components/ui/badge"
 import { Progress as ProgressBar } from "@/components/ui/progress"
 import { Skeleton } from "@/components/ui/skeleton"
 import { PageError } from "@/components/layout/AsyncState"
+import { NoticeDashed } from "@/components/ui/notice"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { SectionRing } from "@/components/learn/SectionRing"
 
@@ -199,9 +200,7 @@ export default function CoursePage() {
           )}
         </div>
       ) : (
-        <div className="notice-dashed mb-6 px-4 py-3">
-          {t("course.progressRequiresPlugin")}
-        </div>
+        <NoticeDashed className="mb-6 px-4 py-3">{t("course.progressRequiresPlugin")}</NoticeDashed>
       )}
 
       {/* 章节列表 */}

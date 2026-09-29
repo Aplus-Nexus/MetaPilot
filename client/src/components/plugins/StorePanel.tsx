@@ -10,6 +10,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Skeleton } from "@/components/ui/skeleton"
 import { cn } from "@/lib/utils"
+import { NoticeInline } from "@/components/ui/notice"
 import { useT } from "@/i18n"
 
 interface Props {
@@ -112,9 +113,7 @@ export function StorePanel({ installedIds, onChanged }: Props) {
       </div>
 
       {error ? (
-        <div className="notice text-warning-foreground">
-          {error}
-        </div>
+        <NoticeInline className="text-warning-foreground">{error}</NoticeInline>
       ) : loading ? (
         <div className="space-y-3">
           <Skeleton className="h-24 w-full" />
