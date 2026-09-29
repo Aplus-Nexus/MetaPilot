@@ -105,11 +105,12 @@ function formatPlanOutput(raw: string) {
 /** 记住停留在「第一步 · 建索引」还是「第二步 · 问 AI」，切换页面/刷新后恢复 */
 const TAB_STORAGE_KEY = "aiInsight.activeTab"
 
-/** 来源跳转：优先用后端下发的链接（能力提供方元数据生成）；旧数据回退 learn/symlink 规则 */
+/** 来源跳转：优先用后端下发的链接（能力提供方元数据生成）；旧数据回退 learn/symlink 规则。
+ *  symlink 来源指向「我的库」页的挂载视图（/?mount=<id>）——软链接已并入库浏览，不再有独立 /files 页。 */
 function sourceHref(src: KbSource): string | null {
   if (src.link?.kind === "symlink" && src.link.href) return src.link.href
   if (src.link?.kind === "learn") return `/learn/${src.link.collectionId}/${src.link.sectionId}`
-  if (src.link?.kind === "symlink") return `/files?mount=${src.link.mountId}`
+  if (src.link?.kind === "symlink") return `/?mount=${encodeURIComponent(src.link.mountId)}`
   return null
 }
 
@@ -1094,7 +1095,7 @@ export default function AiInsightPage() {
                                 {t("insight.planSavedToSymlink")}：{planResult.path}
                               </p>
                               <Button size="sm" variant="outline" asChild>
-                                <Link to={planResult.mountId ? `/files?mount=${planResult.mountId}` : "/files"}>
+                                <Link to={planResult.mountId ? `/?mount=${encodeURIComponent(planResult.mountId)}` : "/"}>
                                   <FolderOpen className="size-4" />
                                   {t("insight.planOpenFiles")}
                                 </Link>

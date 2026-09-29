@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react"
-import { Link, useNavigate } from "react-router-dom"
+import { Link, useNavigate, useSearchParams } from "react-router-dom"
 import * as Lucide from "lucide-react"
 import {
   BookOpen,
@@ -96,6 +96,8 @@ export default function LibraryHome() {
   const [loading, setLoading] = useState(true)
   const [kindMeta, setKindMeta] = useState<Record<string, FolderKindMeta>>({})
   const [search, setSearch] = useState("")
+  // 深链接参数：/?mount=<id> 直接进入某个软链接挂载
+  const [searchParams] = useSearchParams()
   const [view, setView] = useState<"grid" | "list">("grid")
   // 行菜单打开状态：打开期间强制三点按钮可见（Radix modal 会令 :hover 失效，display:none 的 trigger 会被定位到视口左上角）
   const [openMenuId, setOpenMenuId] = useState<string | null>(null)
@@ -128,6 +130,18 @@ export default function LibraryHome() {
     // 集合类型元数据（核心 + 插件声明），渲染图标/名称/打开路由，不写死 kind 映射
     api.listFolderKinds().then(setKindMeta).catch(() => {})
   }, [refresh])
+
+  // 深链接：/?mount=<id> 直接进入某个软链接挂载（AI 洞察规划结果、来源徽章等跳本机目录）。
+  // 软链接已并入本页面浏览（不再有独立 /files 页），故用查询参数承载目标挂载。
+  // mounts 就绪后再校验 id：无效 id 不切换，留在当前库视图。
+  useEffect(() => {
+    if (mounts.length === 0) return
+    const mountId = searchParams.get("mount")
+    if (!mountId) return
+    if (!mounts.some((m) => m.id === mountId)) return
+    setCurrentMountId(mountId)
+    setMode("manager")
+  }, [mounts, searchParams, setCurrentMountId])
 
   // 集合/文档统一操作（右键菜单与批量选择共用）：复制/移动/删除/重命名/打开
   const ops = useBulkOps({
