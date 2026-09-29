@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState } from "react"
-import { useNavigate, useParams } from "react-router-dom"
+import { useNavigate, useParams, Link } from "react-router-dom"
 import {
   BookOpen,
   ChevronDown,
+  Eye,
   FilePlus2,
   FileText,
   Folder as FolderIcon,
@@ -513,6 +514,10 @@ export default function EditPage() {
 
   // 文件夹树渲染（递归）
   const editTree = buildFolderTree(col)
+  // 集合内全部小节（文档→小节展开）：用于「开始阅读」定位首个可读小节
+  const allSections = col.documents.flatMap((d) => d.sections)
+  const firstSectionId = allSections[0]?.id ?? null
+
   const renderDocRow = (doc: Document): React.ReactNode => (
     <div key={doc.id} className="space-y-0.5">
       <div className="group flex items-center gap-1 rounded-md px-2 py-1.5 hover:bg-accent/60">
@@ -531,6 +536,15 @@ export default function EditPage() {
         <button onClick={() => addSection(doc.id)} className="text-muted-foreground hover:text-foreground" title={t("core.edit.addSectionTitle")}>
           <ListPlus className="size-3.5" />
         </button>
+        {doc.sections[0] && (
+          <Link
+            to={`/learn/${col.id}/${doc.sections[0].id}`}
+            className="text-muted-foreground hover:text-primary"
+            title={t("core.edit.readDocTitle")}
+          >
+            <Eye className="size-3.5" />
+          </Link>
+        )}
         <button onClick={() => removeDoc(doc.id)} className="text-muted-foreground hover:text-destructive" title={t("core.edit.deleteDocTitle")}>
           <Trash2 className="size-3.5" />
         </button>
@@ -552,6 +566,14 @@ export default function EditPage() {
                 <span className="truncate">{sec.name}</span>
                 <span className="text-[10px] text-muted-foreground">{sec.blocks.length}</span>
               </button>
+              {/* 小节直达阅读：/learn 是官方核心阅读页，此前仅课程页有入口 */}
+              <Link
+                to={`/learn/${col.id}/${sec.id}`}
+                className="text-muted-foreground hover:text-primary"
+                title={t("core.edit.readSectionTitle")}
+              >
+                <Eye className="size-3.5" />
+              </Link>
               <button onClick={() => removeSection(sec.id)} className="text-muted-foreground hover:text-destructive" title={t("core.edit.deleteSectionTitle")}>
                 <Trash2 className="size-3.5" />
               </button>
@@ -659,6 +681,17 @@ export default function EditPage() {
             {t("core.edit.done")}
           </Button>
         </div>
+        {/* 集合级「开始阅读」：定位到首个有内容的小节；无可读小节时禁用并说明原因 */}
+        {firstSectionId && (
+          <div className="border-b px-3 py-2">
+            <Button variant="secondary" size="sm" className="w-full" asChild>
+              <Link to={`/learn/${col.id}/${firstSectionId}`}>
+                <BookOpen className="size-4" />
+                {t("core.edit.startReading")}
+              </Link>
+            </Button>
+          </div>
+        )}
         <ScrollArea className="flex-1">
           <div className="p-3">
             <button

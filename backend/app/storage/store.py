@@ -59,6 +59,27 @@ def _folders(lib: dict) -> list:
     return folders
 
 
+def _first_section_id(folder: dict) -> Optional[str]:
+    """集合内首个有内容的小节 id（库摘要用，供前端「阅读」直达 /learn）。
+
+    结构守卫：documents/sections 非数组或元素非 dict 时按无小节处理，
+    防止畸形 .mpf 让库列表接口整体 500（与项目既有结构守卫风格一致）。
+    """
+    docs = folder.get("documents")
+    if not isinstance(docs, list):
+        return None
+    for doc in docs:
+        if not isinstance(doc, dict):
+            continue
+        sections = doc.get("sections")
+        if not isinstance(sections, list):
+            continue
+        for sec in sections:
+            if isinstance(sec, dict) and sec.get("id"):
+                return str(sec["id"])
+    return None
+
+
 def find_folder(lib: dict, fid: str) -> Optional[dict]:
     for f in _folders(lib):
         if f["id"] == fid:
@@ -179,7 +200,14 @@ class LibraryStore:
             "isDefault": self.is_default_target("library", lib["id"]),
             "folderCount": len(_folders(lib)),
             "folders": [
-                {"id": f["id"], "name": f["name"], "kind": f.get("kind", "note")}
+                {
+                    "id": f["id"],
+                    "name": f["name"],
+                    "kind": f.get("kind", "note"),
+                    # 首个有内容的小节：前端据此提供「阅读」直达入口（/learn 需 sectionId），
+                    # 避免为拿一个 id 而拉取整份集合详情
+                    "firstSectionId": _first_section_id(f),
+                }
                 for f in _folders(lib)
             ],
         }

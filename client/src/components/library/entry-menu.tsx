@@ -10,7 +10,7 @@
  */
 import { useEffect, useMemo, useState } from "react"
 import { useNavigate } from "react-router-dom"
-import { Copy, ExternalLink, FolderInput, Pencil, Trash2 } from "lucide-react"
+import { BookOpen, Copy, ExternalLink, FolderInput, Pencil, Trash2 } from "lucide-react"
 import { createPortal } from "react-dom"
 
 import { useT } from "@/i18n"
@@ -39,6 +39,8 @@ export interface OpItem {
   kind?: string
   /** 打开链接（top=内容页、doc=所属顶层集合内容页；sub 无） */
   href?: string
+  /** 直达阅读页（文档类集合的首个小节）；无小节时缺省，菜单不展示「阅读」 */
+  readHref?: string
   /** 所在库 id */
   libraryId: string
 }
@@ -264,6 +266,7 @@ export function useBulkOps(deps: BulkOpsDeps) {
   const open = (item: OpItem) => {
     if (item.href) navigate(item.href)
   }
+  const navigateTo = (href: string) => navigate(href)
 
   /** 重命名：顶层集合/嵌套文件夹走 updateFolder；文档走 updateDocument（保留 docType） */
   const rename = async (item: OpItem) => {
@@ -323,12 +326,19 @@ export function useBulkOps(deps: BulkOpsDeps) {
     await deps.onDone()
   }
 
-  return { open, rename, duplicate, remove, move, moveTarget, setMoveTarget, submitMove }
+  return { open, navigateTo, rename, duplicate, remove, move, moveTarget, setMoveTarget, submitMove }
 }
 
 /** 右键菜单项（按对象类型组装；sub 无「打开」项） */
 export function contextMenuItems(item: OpItem, ops: ReturnType<typeof useBulkOps>, t: ReturnType<typeof useT>): MenuItemEntry[] {
   const items: MenuItemEntry[] = []
+  if (item.readHref) {
+    items.push({
+      label: t("core.edit.startReading"),
+      icon: <BookOpen className="size-3.5" />,
+      onClick: () => ops.navigateTo(item.readHref!),
+    })
+  }
   if (item.href && item.type !== "sub") {
     items.push({ label: t("core.library.openItem"), icon: <ExternalLink className="size-3.5" />, onClick: () => ops.open(item) })
   }

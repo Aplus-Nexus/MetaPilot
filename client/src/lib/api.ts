@@ -199,7 +199,7 @@ export interface LibraryMeta {
   pinned?: boolean
   /** 默认库（唯一，AI 洞察等插件的默认保存目标） */
   isDefault?: boolean
-  folders: { id: string; name: string; kind: string }[]
+  folders: { id: string; name: string; kind: string; firstSectionId?: string | null }[]
 }
 
 export interface Block {

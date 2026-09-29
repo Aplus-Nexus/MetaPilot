@@ -15,6 +15,7 @@ import {
   List,
   MoreHorizontal,
   Pin,
+  PinOff,
   Plus,
   Search,
   Star,
@@ -180,6 +181,11 @@ export default function LibraryHome() {
       type: "top",
       kind: col.kind,
       href: isFolder ? undefined : kindHref(meta, col.id) || undefined,
+      // 文档类集合提供「阅读」直达（后端摘要下发的首个小节）；纯目录/图表无
+      readHref:
+        !isFolder && col.kind !== "canvas" && col.firstSectionId
+          ? `/learn/${col.id}/${col.firstSectionId}`
+          : undefined,
       libraryId: current?.id ?? "",
     }
   }
@@ -418,7 +424,11 @@ export default function LibraryHome() {
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end">
                     <DropdownMenuItem onClick={() => togglePin(lib)}>
-                      {lib.pinned ? <Pin className="text-muted-foreground" /> : <Pin className="text-muted-foreground" />}
+                      {lib.pinned ? (
+                        <PinOff className="text-muted-foreground" />
+                      ) : (
+                        <Pin className="text-muted-foreground" />
+                      )}
                       {t(lib.pinned ? "core.library.unpin" : "core.library.pin")}
                     </DropdownMenuItem>
                     {lib.isDefault ? (
