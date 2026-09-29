@@ -44,4 +44,13 @@ export const commonZhCN: Record<string, string> = {
   "common.hours": "小时",
   "common.bytes": "字节",
   "common.language": "语言",
+
+  // ---- 全局错误边界 / 路由兜底 ----
+  "common.reload": "重新加载",
+  "common.renderFailed": "此区域加载失败",
+  "common.pageCrashed": "页面出错了",
+  "common.pageCrashedDesc": "该页面遇到意外错误，重载通常可以恢复；若反复出现，请在「插件」页检查是否有插件冲突。",
+  "common.notFound": "页面不存在",
+  "common.notFoundDesc": "链接可能已失效，或该功能由未启用的插件提供。",
+  "common.backToLibrary": "回到我的库",
 }

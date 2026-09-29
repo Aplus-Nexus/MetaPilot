@@ -44,4 +44,14 @@ export const commonEn: Record<string, string> = {
   "common.hours": "h",
   "common.bytes": "bytes",
   "common.language": "Language",
+
+  // ---- Global error boundary / route fallback ----
+  "common.reload": "Reload",
+  "common.renderFailed": "This section failed to render",
+  "common.pageCrashed": "Something went wrong",
+  "common.pageCrashedDesc":
+    "This page hit an unexpected error. Reloading usually fixes it; if it keeps happening, check for plugin conflicts on the Plugins page.",
+  "common.notFound": "Page not found",
+  "common.notFoundDesc": "The link may be outdated, or the feature comes from a plugin that is not enabled.",
+  "common.backToLibrary": "Back to library",
 }

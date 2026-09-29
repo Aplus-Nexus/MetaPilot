@@ -44,4 +44,13 @@ export const commonZhTW: Record<string, string> = {
   "common.hours": "小時",
   "common.bytes": "位元組",
   "common.language": "語言",
+
+  // ---- 全域錯誤邊界 / 路由後備 ----
+  "common.reload": "重新載入",
+  "common.renderFailed": "此區域載入失敗",
+  "common.pageCrashed": "頁面出錯了",
+  "common.pageCrashedDesc": "此頁面遇到非預期錯誤，重新載入通常可恢復；若反覆出現，請在「插件」頁檢查是否有插件衝突。",
+  "common.notFound": "頁面不存在",
+  "common.notFoundDesc": "連結可能已失效，或該功能由未啟用的插件提供。",
+  "common.backToLibrary": "回到我的庫",
 }

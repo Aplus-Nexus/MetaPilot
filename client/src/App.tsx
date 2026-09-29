@@ -1,7 +1,8 @@
 import { useEffect } from "react"
-import { Route, Routes } from "react-router-dom"
+import { Route, Routes, useLocation } from "react-router-dom"
 
 import AppLayout from "@/components/layout/AppLayout"
+import ErrorBoundary from "@/components/layout/ErrorBoundary"
 import LibraryHome from "@/pages/LibraryHome"
 import LibraryDetail from "@/pages/LibraryDetail"
 import CanvasPage from "@/pages/CanvasPage"
@@ -10,6 +11,7 @@ import EditPage from "@/pages/EditPage"
 import PluginsPage from "@/pages/PluginsPage"
 import SettingsPage from "@/pages/SettingsPage"
 import TutorialsPage from "@/pages/TutorialsPage"
+import NotFound from "@/pages/NotFound"
 import { allPluginRoutes, usePluginRuntimeFrontends } from "@/plugins/registry"
 import { ensurePluginsLoaded } from "@/stores/plugins"
 
@@ -17,6 +19,8 @@ export default function App() {
   // 内置官方插件路由 + 第三方插件运行时动态注册的路由（frontend.js）
   const dynamic = usePluginRuntimeFrontends()
   const pluginRoutes = allPluginRoutes(dynamic)
+  // 当前路径：作为路由级错误边界的重置键——切页后自动清除上一页的渲染错误
+  const pathname = useLocation().pathname
 
   // 兜底：任何 URL 加载即拉取插件清单并加载 frontend.js（不依赖路由匹配）。
   // 深链接插件路由（如 /languages）在插件注册前无匹配 → AppLayout 不渲染，
@@ -28,7 +32,14 @@ export default function App() {
 
   return (
     <Routes>
-      <Route element={<AppLayout />}>
+      {/* 路由级错误边界：单页渲染异常只降级该页并给出重载入口，不连带整个应用壳 */}
+      <Route
+        element={
+          <ErrorBoundary resetKeys={[pathname]}>
+            <AppLayout />
+          </ErrorBoundary>
+        }
+      >
         {/* 核心路由：文档库与系统页面 */}
         <Route path="/" element={<LibraryHome />} />
         <Route path="/library/:lid" element={<LibraryDetail />} />
@@ -45,6 +56,8 @@ export default function App() {
         {pluginRoutes.map((r) => (
           <Route key={r.path} path={r.path} element={<r.Component />} />
         ))}
+        {/* URL 无匹配（含已废弃旧链接、未启用插件的路由）→ 404 页，避免渲染空白 <main> */}
+        <Route path="*" element={<NotFound />} />
       </Route>
     </Routes>
   )

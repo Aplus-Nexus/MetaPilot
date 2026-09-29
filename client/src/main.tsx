@@ -5,6 +5,7 @@ import React from "react"
 
 import "./index.css"
 import App from "./App"
+import ErrorBoundary from "@/components/layout/ErrorBoundary"
 import { Toaster } from "@/components/ui/sonner"
 import { DialogProvider } from "@/components/ui/dialog-provider"
 
@@ -17,7 +18,10 @@ createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <BrowserRouter>
       <DialogProvider>
-        <App />
+        {/* 全局错误边界：任一页面（含插件 bundle 注册）渲染抛错时兜底，避免整站白屏 */}
+        <ErrorBoundary>
+          <App />
+        </ErrorBoundary>
       </DialogProvider>
       <Toaster richColors />
     </BrowserRouter>
