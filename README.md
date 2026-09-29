@@ -1,6 +1,6 @@
 # MetaPilot
 
-> 版本 **1.1.4**（版本单一来源：`backend/app/version.py`，官方核心插件版本号 = 项目版本 = 桌面打包版本）· 交互式学习平台 · 学 / 练 / 玩 / 库 · 支持桌面端（Electron）分发
+> 版本 **1.1.4**（版本单一来源：`backend/app/version.py`，项目版本 = 桌面打包版本 = 核心虚拟条目版本）· 交互式学习平台 · 学 / 练 / 玩 / 库 · 支持桌面端（Electron）分发
 
 ![MetaPilot 首页截图](docs/screenshot.png)
 
@@ -85,7 +85,7 @@ node scripts/package-electron.mjs --linux    # 仅 Linux（AppImage + deb）
 
 一键脚本自动完成：构建前端 → PyInstaller 编译后端 → 组装资源（后端/前端/插件/脚本/`.env` 模板随包）→ 生成图标 → electron-builder 产出安装包到 `electron/release/`。
 
-- **版本号**：自动读取 `backend/app/version.py`（官方核心插件版本号 = 项目版本），安装包名与版本均为它。
+- **版本号**：自动读取 `backend/app/version.py`（项目版本 = 安装包版本）。
 - **运行时数据**：数据目录（vault）、`.env`、可写插件目录默认放操作系统用户数据目录（Electron `userData`），卸载/升级不影响数据；首次启动自动铺入内置插件与 `.env` 模板（不含任何账户密钥）。
 - 依赖：Node.js ≥ 18、npm、Python 3（PyInstaller 缺失时脚本自动安装）。
 - **网络受限环境**：electron-builder 需下载 Electron 二进制与工具链（GitHub）。国内网络不可达时设置镜像环境变量再打包：
@@ -109,7 +109,7 @@ workflow 定义见 `.github/workflows/release.yml`，与本地打包脚本共用
 ## 版本与发布
 
 - 语义化版本；大核心修改（架构 / 数据格式变更）发布新版本；课程包 `manifest.json` 独立 `formatVersion` 演进。
-- **版本号单一来源**：`backend/app/version.py`（官方核心插件版本号 = 项目版本 = 桌面打包版本）。改版本只改这一个文件，各端自动跟随。
+- **版本号单一来源**：`backend/app/version.py`。改版本只改这一个文件，项目版本、桌面安装包版本与核心虚拟条目（插件列表里的 `core`）版本自动跟随。**各插件（course / ai_insight / symlink / themes 等）有各自的独立版本线**，`source: official` 表示官方维护，不可禁用/删除，与项目版本不必相同。
 
 ### 更新历史
 
