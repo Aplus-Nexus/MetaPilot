@@ -112,7 +112,7 @@ export function StorePanel({ installedIds, onChanged }: Props) {
       </div>
 
       {error ? (
-        <div className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800 dark:border-amber-800/50 dark:bg-amber-950/30">
+        <div className="notice text-warning-foreground">
           {error}
         </div>
       ) : loading ? (

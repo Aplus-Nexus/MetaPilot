@@ -148,7 +148,7 @@ export default function OllamaPanel({ onApplied }: Props) {
   }
 
   return (
-    <Card className={st.chatOnOllama && st.embedOnOllama ? "border-green-600/40" : "border-dashed"}>
+    <Card className={st.chatOnOllama && st.embedOnOllama ? "border-primary/40" : "border-dashed"}>
       <CardHeader className="flex-row items-center justify-between gap-3">
         <CardTitle className="flex items-center gap-2 text-base">
           <Bot className="size-4 text-primary" />
@@ -209,10 +209,10 @@ export default function OllamaPanel({ onApplied }: Props) {
           </div>
         )}
         {!st.llmReady && (
-          <p className="text-xs text-amber-600">{t("insight.ollamaLlmNotReady")}</p>
+          <p className="text-xs text-warning-foreground">{t("insight.ollamaLlmNotReady")}</p>
         )}
         {!st.embeddingReady && (
-          <p className="text-xs text-amber-600">{t("insight.ollamaEmbNotReady")}</p>
+          <p className="text-xs text-warning-foreground">{t("insight.ollamaEmbNotReady")}</p>
         )}
 
         <div className="flex flex-wrap items-center gap-2 border-t pt-3">

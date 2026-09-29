@@ -437,14 +437,10 @@ function CoreWidget({ id, data }: { id: string; data: StatsCoreSummary | null })
   }
 }
 
-/** 热力图颜色分档：从「无访问」到「高频」，深浅逐级加深。 */
-const HEAT_COLORS = [
-  "rgba(79,70,229,0.12)",
-  "rgba(79,70,229,0.3)",
-  "rgba(79,70,229,0.5)",
-  "rgba(79,70,229,0.72)",
-  "rgba(79,70,229,0.92)",
-]
+/** 热力图颜色分档：从「无访问」到「高频」，深浅逐级加深。
+ *  用 .heat-0..4 CSS 类（见 index.css）而非内联色值：颜色叠 --chart-1，
+ *  暗色模式下自动跟随全站金色主色，不会再出现蓝紫硬编码与主题冲突。 */
+const HEAT_CLASSES = ["heat-0", "heat-1", "heat-2", "heat-3", "heat-4"]
 
 /** 访问量 → 颜色档位（相对当日最大值分档）。 */
 function heatLevel(count: number, max: number): number {
@@ -530,8 +526,8 @@ function Heatmap({
                               "size-4 rounded-[3px] transition-colors",
                               future && "opacity-30",
                               count === 0 && "bg-muted",
+                              count > 0 && HEAT_CLASSES[heatLevel(count, max)],
                             )}
-                            style={count > 0 ? { background: HEAT_COLORS[heatLevel(count, max)] } : undefined}
                           />
                         </TooltipTrigger>
                         <TooltipContent side="top" className="text-xs">
@@ -548,8 +544,8 @@ function Heatmap({
         {/* 图例 */}
         <div className="mt-1.5 flex items-center gap-1 text-[9px] text-muted-foreground">
           <span>{t("core.stats.heatmapLess")}</span>
-          {HEAT_COLORS.map((c, i) => (
-            <span key={i} className="size-3 rounded-[2px]" style={{ background: c }} />
+          {HEAT_CLASSES.map((c, i) => (
+            <span key={i} className={cn("size-3 rounded-[2px]", c)} />
           ))}
           <span>{t("core.stats.heatmapMore")}</span>
         </div>
@@ -562,8 +558,7 @@ function Heatmap({
             <UITooltip key={h}>
               <TooltipTrigger asChild>
                 <div
-                  className="h-6 w-full rounded-sm"
-                  style={{ background: `rgba(79,70,229,${0.08 + (v / hourMax) * 0.92})` }}
+                  className={cn("h-6 w-full rounded-sm", v > 0 && HEAT_CLASSES[heatLevel(v, hourMax)])}
                 />
               </TooltipTrigger>
               <TooltipContent side="top" className="text-xs">

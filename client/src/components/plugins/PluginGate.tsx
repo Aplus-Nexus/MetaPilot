@@ -1,6 +1,7 @@
 import { useEffect } from "react"
 import { Link } from "react-router-dom"
 import { Puzzle } from "lucide-react"
+import { cn } from "@/lib/utils"
 
 import { usePluginsStore, ensurePluginsLoaded } from "@/stores/plugins"
 import { Button } from "@/components/ui/button"
@@ -35,15 +36,14 @@ export function PluginGate({ pluginId, hint, children, compact }: Props) {
 
   return (
     <div
-      className={
-        compact
-          ? "flex items-center gap-3 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm dark:border-amber-800/50 dark:bg-amber-950/30"
-          : "flex flex-col items-center gap-3 rounded-lg border border-amber-200 bg-amber-50 px-6 py-8 text-center text-sm dark:border-amber-800/50 dark:bg-amber-950/30"
-      }
+      className={cn(
+        "notice flex-col items-center text-center",
+        compact ? "gap-3 px-4 py-3" : "gap-3 px-6 py-8",
+      )}
     >
-      <Puzzle className="size-5 text-amber-600" />
+      <Puzzle className="size-5 text-warning-foreground" />
       <div className="text-foreground">
-        {t("sys.plugins.needEnablePrefix")}<span className="font-medium text-amber-700 dark:text-amber-400">{plugin?.name ?? pluginId}</span>
+        {t("sys.plugins.needEnablePrefix")}<span className="font-medium text-warning-foreground">{plugin?.name ?? pluginId}</span>
         {t("sys.plugins.needEnableSuffix")}{hint ? ` ${hint}` : t("sys.plugins.thisFeature")}
       </div>
       <Link to="/plugins">

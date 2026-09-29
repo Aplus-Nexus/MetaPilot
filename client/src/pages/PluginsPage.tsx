@@ -250,7 +250,7 @@ export default function PluginsPage() {
                               <p className="text-xs text-muted-foreground">{t("sys.plugins.dependsOn")}{p.dependsOn.join("、")}</p>
                             )}
                             {p.missingDependencies.length > 0 && (
-                              <p className="text-xs text-amber-600">
+                              <p className="text-xs text-warning-foreground">
                                 {t("sys.plugins.missingDeps")}{p.missingDependencies.join("、")}
                               </p>
                             )}

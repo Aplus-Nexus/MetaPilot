@@ -28,7 +28,7 @@ export function SectionRing({ pct = 0, done = false, className }: Props) {
             fill="none"
             stroke="currentColor"
             strokeWidth="2"
-            className="text-emerald-600"
+            className="text-chart-2"
           />
           <path
             d="M5.1 8.3 L7.2 10.4 L10.9 5.7"
@@ -38,7 +38,7 @@ export function SectionRing({ pct = 0, done = false, className }: Props) {
             strokeWidth="1.8"
             strokeLinecap="round"
             strokeLinejoin="round"
-            className="text-emerald-600"
+            className="text-chart-2"
           />
         </>
       ) : (

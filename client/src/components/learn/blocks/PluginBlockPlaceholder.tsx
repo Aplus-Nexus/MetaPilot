@@ -22,12 +22,12 @@ export function PluginBlockPlaceholder({ block, pluginId, pluginName }: Props) {
   const { id: _id, type, ...data } = block
 
   return (
-    <div className="rounded-lg border border-dashed border-amber-300 bg-amber-50/40 p-4 dark:border-amber-700/50 dark:bg-amber-950/20">
+    <div className="notice-dashed flex flex-wrap items-center gap-2">
       <div className="flex flex-wrap items-center gap-2">
-        <Puzzle className="size-4 text-amber-600" />
+        <Puzzle className="size-4 text-warning-foreground" />
         <span className="text-sm">
           {t("core.learn.blockDepPrefix")}<code className="rounded bg-muted px-1 text-xs">{type}</code>{t("core.learn.blockDepMid")}
-          <span className="font-medium text-amber-700 dark:text-amber-400">{pluginName}</span>
+          <span className="font-medium text-warning-foreground">{pluginName}</span>
           {t("core.learn.blockDepPlugin")}{pluginId}{t("core.learn.blockDepSuffix")}
         </span>
         <Badge variant="outline" className="ml-auto text-muted-foreground">

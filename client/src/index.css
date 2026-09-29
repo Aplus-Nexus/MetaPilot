@@ -20,6 +20,8 @@
   --accent: oklch(0.97 0 0);
   --accent-foreground: oklch(0.205 0 0);
   --destructive: oklch(0.577 0.245 27.325);
+  --warning: oklch(0.7 0.15 75);
+  --warning-foreground: oklch(0.28 0.07 60);
   --border: oklch(0.922 0 0);
   --input: oklch(0.922 0 0);
   --ring: oklch(0.585 0.233 277.117);
@@ -54,6 +56,8 @@
   --accent: oklch(0.269 0 0);
   --accent-foreground: oklch(0.985 0 0);
   --destructive: oklch(0.704 0.191 22.216);
+  --warning: oklch(0.8 0.14 78);
+  --warning-foreground: oklch(0.95 0.05 85);
   --border: oklch(1 0 0 / 10%);
   --input: oklch(1 0 0 / 15%);
   --ring: oklch(0.828 0.189 84.429);
@@ -92,6 +96,8 @@
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
   --color-destructive: var(--destructive);
+  --color-warning: var(--warning);
+  --color-warning-foreground: var(--warning-foreground);
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
@@ -118,6 +124,36 @@
     @apply bg-background text-foreground;
   }
 }
+
+/* ---- 统一警告态（NoticeInline / NoticeDashed）----
+   此前全站 4 套 amber 手写样式并存，且 PluginsPage 的 text-amber-600
+   漏 dark 变体。此处收敛到 --warning token，随主题自动切换。 */
+.notice {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  border-radius: var(--radius-lg);
+  border: 1px solid color-mix(in oklch, var(--warning) 35%, transparent);
+  background-color: color-mix(in oklch, var(--warning) 12%, transparent);
+  padding: 0.75rem 1rem;
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+.notice-dashed {
+  border-style: dashed;
+  border-color: color-mix(in oklch, var(--warning) 45%, transparent);
+  background-color: color-mix(in oklch, var(--warning) 8%, transparent);
+  padding: 1rem;
+}
+
+/* ---- 统计热力图色阶 ----
+   原为硬编码 rgba(79,70,229,*)，暗色模式下仍是蓝紫色，与全站金色主色冲突。
+   改用 color-mix 叠 --chart-1，随主题自动跟随。 */
+.heat-0 { background-color: color-mix(in oklch, var(--chart-1) 6%, transparent); }
+.heat-1 { background-color: color-mix(in oklch, var(--chart-1) 22%, transparent); }
+.heat-2 { background-color: color-mix(in oklch, var(--chart-1) 42%, transparent); }
+.heat-3 { background-color: color-mix(in oklch, var(--chart-1) 66%, transparent); }
+.heat-4 { background-color: color-mix(in oklch, var(--chart-1) 92%, transparent); }
 
 /* Markdown 内容样式（react-markdown 渲染结果） */
 .markdown-body {

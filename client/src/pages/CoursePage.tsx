@@ -199,7 +199,7 @@ export default function CoursePage() {
           )}
         </div>
       ) : (
-        <div className="mb-6 rounded-lg border border-dashed border-amber-300 bg-amber-50/40 px-4 py-3 text-sm dark:border-amber-700/50 dark:bg-amber-950/20">
+        <div className="notice-dashed mb-6 px-4 py-3">
           {t("course.progressRequiresPlugin")}
         </div>
       )}
@@ -249,8 +249,8 @@ export default function CoursePage() {
                           {done ? (
                             armed ? (
                               <span className="relative inline-flex size-4 shrink-0 items-center justify-center">
-                                <SectionRing pct={1} className="text-red-500" />
-                                <Trash2 className="absolute size-2.5 text-red-500" />
+                                <SectionRing pct={1} className="text-destructive" />
+                                <Trash2 className="absolute size-2.5 text-destructive" />
                               </span>
                             ) : (
                               <SectionRing done />

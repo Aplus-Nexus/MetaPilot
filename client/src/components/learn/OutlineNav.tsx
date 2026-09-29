@@ -119,8 +119,8 @@ function DocBlock({
                       <SectionRing done />
                     ) : armed ? (
                       <span className="relative inline-flex size-3.5 shrink-0 items-center justify-center">
-                        <SectionRing pct={1} className="text-red-500" />
-                        <Trash2 className="absolute size-2.5 text-red-500" />
+                        <SectionRing pct={1} className="text-destructive" />
+                        <Trash2 className="absolute size-2.5 text-destructive" />
                       </span>
                     ) : (
                       <SectionRing pct={prog} className="text-primary" />
