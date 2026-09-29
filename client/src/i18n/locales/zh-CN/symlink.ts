@@ -66,6 +66,7 @@ export const symlinkZhCN: Record<string, string> = {
   "symlink.openedWithDefault": "已调用系统默认方式打开",
   "symlink.openFailed": "打开失败",
   "symlink.readFailed": "读取失败",
+  "symlink.listFailed": "读取目录失败",
   "symlink.noInlinePreview": "该文件类型不支持内联预览",
   "symlink.noInlinePreviewHint": "该文件类型不支持内联预览，可右键选择「用默认方式打开」",
   "symlink.noMatch": "没有匹配的项目。",

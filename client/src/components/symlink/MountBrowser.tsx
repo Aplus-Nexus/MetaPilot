@@ -108,6 +108,8 @@ export function MountBrowser({
   const { confirm, prompt } = useDialogs()
   const [path, setPath] = useState("")
   const [tree, setTree] = useState<SymlinkTree | null>(null)
+  // 目录读取错误（与 tree=null 的「空目录」区分）
+  const [treeError, setTreeError] = useState<string | null>(null)
   const [file, setFile] = useState<{ path: string; name: string; kind: FileKind; content?: string } | null>(null)
   const [editing, setEditing] = useState(false)
   const [editContent, setEditContent] = useState("")
@@ -136,9 +138,17 @@ export function MountBrowser({
       setFile(null)
       setEditing(false)
       setPath(p)
-      setTree(await symlinkTree(mount.id, p))
+      // 读目录失败必须显式捕获：此前裸 await + 无 catch，失败时 tree 保持旧值
+      // 或 null，UI 既不报错也无重试（useEffect 内调用时甚至是未捕获 rejection）。
+      setTreeError(null)
+      try {
+        setTree(await symlinkTree(mount.id, p))
+      } catch (e) {
+        setTree(null)
+        setTreeError(e instanceof Error ? e.message : t("symlink.listFailed"))
+      }
     },
-    [mount],
+    [mount, t],
   )
 
   useEffect(() => {
@@ -153,12 +163,14 @@ export function MountBrowser({
       if (kind === "text" || kind === "mpf" || kind === "canvas") {
         symlinkReadFile(mount.id, "")
           .then((f) => setFile({ path: f.path, name, kind, content: f.content }))
-          .catch(() => {})
+          // 此前完全静默：读取失败时 UI 停在空列表，
+          // 用户无法区分「文件读不了」与「挂载为空」
+          .catch((e) => toast.error(e instanceof Error ? e.message : t("symlink.readFailed")))
       } else if (kind !== "other") {
         setFile({ path: "", name, kind })
       }
     }
-  }, [mount])
+  }, [mount, t])
 
   async function openItem(item: SymlinkItem) {
     const p = mount.type === "file" ? "" : joinPath(path, item.name)
@@ -452,9 +464,12 @@ export function MountBrowser({
               emptyHint={
                 search
                   ? t("symlink.noMatch")
-                  : mount.type === "file"
-                    ? t("symlink.singleFileMount")
-                    : t("symlink.emptyDir")
+                  : treeError
+                    ? // 读目录失败：明确告知原因（此前与「空目录」表现相同，用户无从判断）
+                      `${t("symlink.listFailed")}：${treeError}`
+                    : mount.type === "file"
+                      ? t("symlink.singleFileMount")
+                      : t("symlink.emptyDir")
               }
             />
           )}

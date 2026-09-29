@@ -66,6 +66,7 @@ export const symlinkEn: Record<string, string> = {
   "symlink.openedWithDefault": "Opened with the system default app",
   "symlink.openFailed": "Open failed",
   "symlink.readFailed": "Read failed",
+  "symlink.listFailed": "Failed to list directory",
   "symlink.noInlinePreview": "Inline preview is not supported for this file type",
   "symlink.noInlinePreviewHint": "Inline preview is not supported for this file type. Right-click and choose “Open with default app”",
   "symlink.noMatch": "No matching items.",

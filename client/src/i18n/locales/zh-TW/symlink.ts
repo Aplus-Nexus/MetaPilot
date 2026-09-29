@@ -66,6 +66,7 @@ export const symlinkZhTW: Record<string, string> = {
   "symlink.openedWithDefault": "已呼叫系統預設方式開啟",
   "symlink.openFailed": "開啟失敗",
   "symlink.readFailed": "讀取失敗",
+  "symlink.listFailed": "讀取目錄失敗",
   "symlink.noInlinePreview": "此檔案類型不支援內嵌預覽",
   "symlink.noInlinePreviewHint": "此檔案類型不支援內嵌預覽，可在右鍵選單選擇「用預設方式開啟」",
   "symlink.noMatch": "沒有符合的項目。",
