@@ -50,7 +50,15 @@ function mainEntry() {
           BACKEND_HOST: "127.0.0.1",
           BACKEND_PORT: String(port),
           METAPILOT_FRONTEND_DIST: path.join(root, "client", "dist"),
-          METAPILOT_PLUGINS_DIR: path.join(root, "backend", "plugins"),
+          // 开发模式与源码模式（python run.py）对齐：加载器扫三个插件根，
+          // 用 path.delimiter（Win 为 ;、POSIX 为 :，等价 os.pathsep）分隔；
+          // 此前只给 core/backend/plugins，导致 dev 下 ai_insight/symlink/themes
+          // 等官方插件不加载，与 `python run.py` 行为不一致。缺失的根由加载器跳过。
+          METAPILOT_PLUGINS_DIR: [
+            path.join(root, "backend", "plugins"),
+            path.join(root, "..", "backend-plugins-repo"),
+            path.join(root, "..", "plugins"),
+          ].join(path.delimiter),
           METAPILOT_SCRIPTS_DIR: path.join(root, "backend", "scripts"),
         },
       };
@@ -89,10 +97,27 @@ function mainEntry() {
     fs.mkdirSync(userData, { recursive: true });
     // 数据目录（vault）随 userData，安装目录不可写且升级会被整体替换
     fs.mkdirSync(dataDir, { recursive: true });
-    // 内置插件 → 用户目录（用户可安装/删除插件，内置仅首次铺入）
+    // 内置插件 → 用户目录（用户可安装/删除插件）
+    // 按版本戳判断而非「目录不存在」：仅首次铺入会导致升级后新增的官方插件
+    // 永远补不齐（老用户 userData/plugins 已存在）。同版本不重复拷贝，
+    // 新版本只补齐缺失的插件目录，不覆盖用户自装的同名插件目录内容。
     const builtinPlugins = path.join(res, "plugins");
-    if (fs.existsSync(builtinPlugins) && !fs.existsSync(pluginsDir)) {
-      fs.cpSync(builtinPlugins, pluginsDir, { recursive: true });
+    if (fs.existsSync(builtinPlugins)) {
+      const stampFile = path.join(pluginsDir, ".builtin-version");
+      fs.mkdirSync(pluginsDir, { recursive: true });
+      const want = require("../package.json").version;
+      const have = fs.existsSync(stampFile) ? fs.readFileSync(stampFile, "utf-8").trim() : "";
+      if (have !== want) {
+        for (const entry of fs.readdirSync(builtinPlugins, { withFileTypes: true })) {
+          if (!entry.isDirectory() || entry.name.startsWith(".")) continue;
+          const dst = path.join(pluginsDir, entry.name);
+          // 只补齐缺失的插件：用户目录里已有的（可能是自装/已修改）一律保留
+          if (!fs.existsSync(dst)) {
+            fs.cpSync(path.join(builtinPlugins, entry.name), dst, { recursive: true });
+          }
+        }
+        fs.writeFileSync(stampFile, want);
+      }
     }
     // .env 模板 → 用户目录；对已有 .env 也做 DATA_DIR 行净化。
     // 桌面版数据目录（vault）位置由 Electron 固定为 userData/data；模板里的相对路径 DATA_DIR=./data

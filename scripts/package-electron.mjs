@@ -19,7 +19,7 @@
  * 产物输出：electron/release/
  */
 import { execSync, spawnSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -93,7 +93,44 @@ rmSync(RESOURCES_DIR, { recursive: true, force: true });
 mkdirSync(RESOURCES_DIR, { recursive: true });
 cpSync(BACKEND_OUT, join(RESOURCES_DIR, "backend"), { recursive: true });
 cpSync(FRONTEND_DIST, join(RESOURCES_DIR, "frontend"), { recursive: true });
-cpSync(join(BACKEND_DIR, "plugins"), join(RESOURCES_DIR, "plugins"), { recursive: true });
+
+// 插件：源码模式下加载器扫三个根（backend/plugins 官方核心、backend-plugins-repo
+// 官方扩展、plugins 自定义宿主），但安装包只能带一份 resources/plugins ——
+// 此前只拷 backend/plugins，导致桌面版只有 course 一个插件，
+// ai_insight / symlink / themes / desensitize 全部缺席。
+// 这里把三根按加载优先级合并到单一目录；同名先到先得（与加载器同名跳过的语义一致）。
+// 合并而非多根传递：多根会在同一 Python 包名下争抢搜索路径，合并最稳。
+const PLUGINS_OUT = join(RESOURCES_DIR, "plugins");
+const PLUGIN_ROOTS = [
+  join(BACKEND_DIR, "plugins"), // 1. 官方核心
+  join(ROOT, "..", "backend-plugins-repo"), // 2. 官方扩展
+  join(ROOT, "..", "plugins"), // 3. 自定义宿主（如 desensitize）
+];
+const seededPlugins = [];
+for (const root of PLUGIN_ROOTS) {
+  if (!existsSync(root)) {
+    console.warn(`  跳过不存在的插件根：${root}`);
+    continue;
+  }
+  mkdirSync(PLUGINS_OUT, { recursive: true });
+  for (const entry of readdirSync(root, { withFileTypes: true })) {
+    if (!entry.isDirectory() || entry.name.startsWith(".") || entry.name === "__pycache__") continue;
+    const dst = join(PLUGINS_OUT, entry.name);
+    // 仅有 plugin.json 的才算插件目录（排除临时残留）
+    if (!existsSync(join(root, entry.name, "plugin.json"))) continue;
+    if (existsSync(dst)) {
+      console.warn(`  插件 ${entry.name} 已由更高优先级根提供，跳过重复`);
+      continue;
+    }
+    cpSync(join(root, entry.name), dst, { recursive: true });
+    seededPlugins.push(entry.name);
+  }
+}
+if (!seededPlugins.includes("course")) {
+  console.warn("  警告：官方核心插件 course 未进入安装包，桌面版将缺少默认学习能力");
+}
+console.log(`  已打包插件：${seededPlugins.join(", ") || "（无）"}`);
+
 cpSync(join(BACKEND_DIR, "scripts"), join(RESOURCES_DIR, "scripts"), { recursive: true });
 const envExample = join(ROOT, ".env.example");
 if (existsSync(envExample)) cpSync(envExample, join(RESOURCES_DIR, ".env.example"));
