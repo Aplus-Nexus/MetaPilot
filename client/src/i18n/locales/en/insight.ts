@@ -13,6 +13,7 @@ export const insightEn: Record<string, string> = {
   "insight.vectorModelTitle": "Embedding model & service",
   "insight.embeddingRunning": "Running",
   "insight.embeddingNotReady": "Not ready",
+  "insight.embeddingStatusFailed": "Failed to read service status",
   "insight.selectModelPlaceholder": "Choose embedding model",
   "insight.stopService": "Stop service",
   "insight.startService": "Start service (downloads the model on first run)",

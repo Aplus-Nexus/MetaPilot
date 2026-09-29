@@ -5,7 +5,7 @@
  * /api/ai/ollama/*（详见 backend/app/api/ollama.py），模型名、地址均不写死，由配置提供。
  */
 import { useCallback, useEffect, useRef, useState } from "react"
-import { Bot, Download, Loader2, Plug, ShieldCheck } from "lucide-react"
+import { Bot, Download, Loader2, Plug, RefreshCw, ShieldCheck } from "lucide-react"
 
 import { useT } from "@/i18n"
 import { toast } from "@/lib/toast"
@@ -73,16 +73,21 @@ export default function OllamaPanel({ onApplied }: Props) {
   const [llm, setLlm] = useState("")
   const [emb, setEmb] = useState("")
   const [busy, setBusy] = useState<string>("") // '' | 'llm' | 'emb' | 'apply'
+  // 状态读取失败（区别于「读取成功但服务未启动」）：此前 catch 静默忽略，
+  // st 永远为 null → 面板无限转圈，看起来像一直在加载，且无重试入口。
+  const [err, setErr] = useState<string | null>(null)
   const timer = useRef<number | null>(null)
 
   const refresh = useCallback(async () => {
     try {
       const s = await getStatus()
       setSt(s)
+      setErr(null)
       setLlm((prev) => prev || s.llmModel)
       setEmb((prev) => prev || s.embeddingModel)
-    } catch {
-      /* 忽略：状态面板保持上次/空 */
+    } catch (e) {
+      // 保留已知状态，仅标记错误供 UI 提示（轮询偶发失败不应清空）
+      setErr(e instanceof Error ? e.message : String(e))
     }
   }, [])
 
@@ -141,7 +146,23 @@ export default function OllamaPanel({ onApplied }: Props) {
           </CardTitle>
         </CardHeader>
         <CardContent className="text-sm text-muted-foreground">
-          <Loader2 className="mr-1 inline size-3.5 animate-spin" /> {t("insight.ollamaLoading")}
+          {err ? (
+            // 读取失败：说明原因并给重试，而不是无限转圈
+            <div className="flex flex-wrap items-center gap-2">
+              <Badge variant="destructive">{t("insight.embeddingStatusFailed")}</Badge>
+              <span className="max-w-md truncate text-xs" title={err}>
+                {err}
+              </span>
+              <Button size="sm" variant="outline" onClick={() => void refresh()}>
+                <RefreshCw className="size-3.5" />
+                {t("common.retry")}
+              </Button>
+            </div>
+          ) : (
+            <>
+              <Loader2 className="mr-1 inline size-3.5 animate-spin" /> {t("insight.ollamaLoading")}
+            </>
+          )}
         </CardContent>
       </Card>
     )

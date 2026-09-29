@@ -13,6 +13,7 @@ export const insightZhCN: Record<string, string> = {
   "insight.vectorModelTitle": "向量模型与本地服务",
   "insight.embeddingRunning": "运行中",
   "insight.embeddingNotReady": "未就绪",
+  "insight.embeddingStatusFailed": "读取服务状态失败",
   "insight.selectModelPlaceholder": "选择 embedding 模型",
   "insight.stopService": "停止服务",
   "insight.startService": "启动服务（首次自动下载所选模型）",

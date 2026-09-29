@@ -13,6 +13,7 @@ export const insightZhTW: Record<string, string> = {
   "insight.vectorModelTitle": "向量模型與本機服務",
   "insight.embeddingRunning": "執行中",
   "insight.embeddingNotReady": "未就緒",
+  "insight.embeddingStatusFailed": "讀取服務狀態失敗",
   "insight.selectModelPlaceholder": "選擇 embedding 模型",
   "insight.stopService": "停止服務",
   "insight.startService": "啟動服務（首次自動下載所選模型）",

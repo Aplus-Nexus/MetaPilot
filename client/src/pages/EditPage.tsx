@@ -580,25 +580,31 @@ export default function EditPage() {
             </div>
             <div className="ml-4 space-y-0.5 border-l pl-2">
               {sec.blocks.map((b) => (
-                <button
-                  key={b.id}
-                  onClick={() => setSel({ kind: "block", id: b.id })}
-                  className={cn(
-                    "flex w-full items-center gap-1.5 rounded px-2 py-0.5 text-left text-xs",
-                    sel.kind === "block" && sel.id === b.id
-                      ? "bg-primary/10 font-medium text-primary"
-                      : "text-muted-foreground hover:bg-accent/60 hover:text-foreground",
-                  )}
-                >
-                  <span className="truncate">{t(BLOCK_TYPE_LABEL[b.type] ?? "core.edit.block")}</span>
-                  <Trash2
-                    className="ml-auto size-3 shrink-0 opacity-0 hover:text-destructive group-hover:opacity-100"
-                    onClick={(e) => {
-                      e.stopPropagation()
-                      removeBlock(b.id)
-                    }}
-                  />
-                </button>
+                // 行与删除按钮为兄弟节点：此前 Trash2(SVG) 带 onClick 嵌在
+                // <button> 内，属非法交互嵌套，且 opacity-0 + 小节级 group
+                // 导致触屏/键盘用户完全无法删除区块。
+                <div key={b.id} className="group/block flex items-center gap-1">
+                  <button
+                    onClick={() => setSel({ kind: "block", id: b.id })}
+                    className={cn(
+                      "flex min-w-0 flex-1 items-center gap-1.5 rounded px-2 py-0.5 text-left text-xs",
+                      sel.kind === "block" && sel.id === b.id
+                        ? "bg-primary/10 font-medium text-primary"
+                        : "text-muted-foreground hover:bg-accent/60 hover:text-foreground",
+                    )}
+                  >
+                    <span className="truncate">{t(BLOCK_TYPE_LABEL[b.type] ?? "core.edit.block")}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => removeBlock(b.id)}
+                    className="shrink-0 rounded p-0.5 text-muted-foreground opacity-0 transition-opacity hover:bg-accent hover:text-destructive focus-visible:opacity-100 focus-visible:outline-none group-hover/block:opacity-100"
+                    title={t("core.edit.deleteBlockTitle")}
+                    aria-label={t("core.edit.deleteBlockTitle")}
+                  >
+                    <Trash2 className="size-3" />
+                  </button>
+                </div>
               ))}
               {sec.blocks.length === 0 && (
                 <p className="px-2 py-0.5 text-[11px] text-muted-foreground/60">{t("core.edit.noBlocks")}</p>

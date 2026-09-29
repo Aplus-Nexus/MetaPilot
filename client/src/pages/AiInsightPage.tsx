@@ -20,6 +20,7 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Play,
+  RefreshCw,
   Send,
   Sparkles,
   Square,
@@ -261,6 +262,10 @@ export default function AiInsightPage() {
   const loadedCidRef = useRef<string | null>(null)
 
   const [embedStatus, setEmbedStatus] = useState<Awaited<ReturnType<typeof insightEmbeddingStatus>> | null>(null)
+  // 向量服务状态读取失败（区别于「读取成功但服务未就绪」）：
+  // 此前 catch 静默忽略，embedStatus 永远保持 null → 状态区永久骨架屏、
+  // 「建索引」按钮永久 disabled，且用户看不到任何原因、也无法手动重试。
+  const [embedError, setEmbedError] = useState<string | null>(null)
   const [model, setModel] = useState("")
   const [indexProgress, setIndexProgress] = useState<Record<string, InsightStatus>>({})
   const [indexing, setIndexing] = useState(false)
@@ -337,9 +342,11 @@ export default function AiInsightPage() {
     try {
       const st = await insightEmbeddingStatus()
       setEmbedStatus(st)
+      setEmbedError(null)
       if (!model && st.models) setModel(st.model || Object.keys(st.models)[0] || "")
-    } catch {
-      /* 忽略：状态区展示骨架 */
+    } catch (e) {
+      // 保留已有 embedStatus（轮询偶发失败不应清空已知状态），仅标记错误供 UI 提示重试
+      setEmbedError(e instanceof Error ? e.message : String(e))
     }
   }, [model])
 
@@ -579,6 +586,9 @@ export default function AiInsightPage() {
   }
 
   const embedHealthy = embedStatus?.healthy ?? false
+  // 「建索引」是否可用：已成功读到状态且服务健康。读取失败（embedError）时
+  // 同样不可用，但必须在 UI 上给出原因与重试入口，而不是让按钮无理由地灰着。
+  const canIndex = embedHealthy && !embedError
 
   // ---------------- 树渲染 ----------------
   const renderLibraryTree = (set: Map<string, InsightSourceRef>, setter: (m: Map<string, InsightSourceRef>) => void) => (
@@ -888,9 +898,21 @@ export default function AiInsightPage() {
                     </CardTitle>
                   </CardHeader>
                   <CardContent className="flex flex-wrap items-center gap-3 text-sm">
-                    {!embedStatus ? (
+                    {!embedStatus && !embedError ? (
                       <Skeleton className="h-6 w-72" />
-                    ) : (
+                    ) : embedError && !embedStatus ? (
+                      // 读取失败：给出原因 + 手动重试（此前是永久骨架屏 + 永久禁用）
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Badge variant="destructive">{t("insight.embeddingStatusFailed")}</Badge>
+                        <span className="max-w-md truncate text-xs text-muted-foreground" title={embedError}>
+                          {embedError}
+                        </span>
+                        <Button size="sm" variant="outline" onClick={() => void loadEmbed()}>
+                          <RefreshCw className="size-3.5" />
+                          {t("common.retry")}
+                        </Button>
+                      </div>
+                    ) : embedStatus ? (
                       <>
                         <Badge variant={embedHealthy ? "success" : "destructive"}>
                           {embedHealthy ? t("insight.embeddingRunning") : t("insight.embeddingNotReady")}
@@ -919,7 +941,7 @@ export default function AiInsightPage() {
                           </Button>
                         )}
                       </>
-                    )}
+                    ) : null}
                     {embedStatus && (
                       <p className="w-full text-xs text-muted-foreground">
                         {embedStatus.downloadHint ?? t("insight.modelDownloadHint")}
@@ -942,7 +964,7 @@ export default function AiInsightPage() {
                         {t(symlinkAvailable ? "insight.indexIntroWithSymlink" : "insight.indexIntro")}
                       </p>
                     </div>
-                    <Button onClick={doIndex} disabled={indexing || sel.size === 0 || !embedHealthy}>
+                    <Button onClick={doIndex} disabled={indexing || sel.size === 0 || !canIndex}>
                       {indexing ? <Loader2 className="size-4 animate-spin" /> : <Check className="size-4" />}
                       {indexing ? t("insight.indexing") : t("insight.buildVectorIndex")}
                     </Button>
