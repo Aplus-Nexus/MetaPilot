@@ -38,7 +38,7 @@ function kindHref(meta: FolderKindMeta | undefined, id: string): string {
  * - 纯目录文件夹 / 嵌套文件夹点击进入下一层；文档点击打开所属顶层集合的内容页；
  * - 每条目支持右键菜单（打开/重命名/创建副本/移动到/删除）与批量选择模式。
  */
-export function LibraryManagerView({ libraryId }: { libraryId: string }) {
+export function LibraryManagerView({ libraryId, initialPathId }: { libraryId: string; initialPathId?: string | null }) {
   const t = useT()
   const navigate = useNavigate()
   const { prompt } = useDialogs()
@@ -69,6 +69,15 @@ export function LibraryManagerView({ libraryId }: { libraryId: string }) {
     load()
     api.listFolderKinds().then(setKindMeta).catch(() => {})
   }, [libraryId])
+
+  // 深链接到指定顶层集合：lib 就绪后按 id 展开为 path。
+  // 此前从库首页点文件夹只 setMode("manager")，视图停在库根，
+  // 用户必须再点一次同名卡片才能进入自己刚建的文件夹。
+  useEffect(() => {
+    if (!lib || !initialPathId) return
+    const target = lib.folders.find((f) => f.id === initialPathId)
+    if (target) setPath([target])
+  }, [lib, initialPathId])
 
   const current = useMemo(() => {
     if (!lib) return null
@@ -153,6 +162,8 @@ export function LibraryManagerView({ libraryId }: { libraryId: string }) {
 
   const topMeta = current.top ? kindMeta[current.top.kind] : undefined
   const topHref = current.top ? kindHref(topMeta, current.top.id) : ""
+  // 文档的兜底打开页：纯目录（kind=folder）无 openRoute，文档需回退到所属顶层集合编辑页
+  const topFallbackHref = current.top ? `/edit/${current.top.id}` : ""
 
   // 面包屑：库名 → 文件夹链
   const breadcrumbs: React.ReactNode[] = [
@@ -213,20 +224,16 @@ export function LibraryManagerView({ libraryId }: { libraryId: string }) {
         <Badge variant="secondary">{t("core.library.unitDoc")}</Badge>
       ),
       tail: undefined,
-      // 文档打开 = 所属顶层集合内容页
-      href: topHref,
+      // 文档打开 = 所属顶层集合内容页；纯目录无内容页时回退到其编辑页
+      href: topHref || topFallbackHref,
       kind: d.docType,
     })),
   ]
 
   /** 打开：顶层集合有独立页直达；纯目录/嵌套文件夹进入内部；文档打开所属顶层集合内容页 */
   function handleOpen(id: string) {
-    if (!current || selectionMode) {
-      if (selectionMode) {
-        toggleSelect(id)
-      }
-      return
-    }
+    // current 为空（库未就绪）时不响应点击；selectionMode 下点击是切换选中
+    if (!current) return
     if (selectionMode) {
       toggleSelect(id)
       return
@@ -243,8 +250,15 @@ export function LibraryManagerView({ libraryId }: { libraryId: string }) {
       }
       return
     }
-    // 文档
-    if (entry.href) navigate(entry.href)
+    // 文档：优先直达所属顶层集合的内容页；纯目录（folder）无内容页时，
+    // 回退到该目录所属顶层集合的编辑页，而不是静默无操作（此前点击无反应）。
+    if (entry.href) {
+      navigate(entry.href)
+    } else if (current.top) {
+      navigate(`/edit/${current.top.id}`)
+    } else {
+      toast.error(t("core.library.cannotOpenDoc"))
+    }
   }
 
   function toggleSelect(id: string) {

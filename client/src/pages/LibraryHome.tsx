@@ -97,13 +97,15 @@ export default function LibraryHome() {
   const [loading, setLoading] = useState(true)
   const [kindMeta, setKindMeta] = useState<Record<string, FolderKindMeta>>({})
   const [search, setSearch] = useState("")
-  // 深链接参数：/?mount=<id> 直接进入某个软链接挂载
+  // 深链接参数：/?mount=<id> 直接进入某个软链接挂载；/?folder=<id> 直接进入某个库内文件夹
   const [searchParams] = useSearchParams()
   const [view, setView] = useState<"grid" | "list">("grid")
   // 行菜单打开状态：打开期间强制三点按钮可见（Radix modal 会令 :hover 失效，display:none 的 trigger 会被定位到视口左上角）
   const [openMenuId, setOpenMenuId] = useState<string | null>(null)
   // 显示模式：natural 自然卡片视图（普通库样式）/ manager 文件管理器视图（软链接样式），库与软链接统一
   const [mode, setMode] = useState<"natural" | "manager">("natural")
+  // 文件管理器视图要直接打开的顶层集合 id（从卡片点击带入，避免停在库根需再点一次）
+  const [managerPathId, setManagerPathId] = useState<string | null>(null)
   // 批量选择模式（多选当前库的顶层集合执行删除/移动到/创建副本）
   const [selectionMode, setSelectionMode] = useState(false)
   const [selected, setSelected] = useState<Set<string>>(new Set())
@@ -505,7 +507,7 @@ export default function LibraryHome() {
         {currentMount ? (
           <MountBrowser mount={currentMount} variant={mode === "manager" ? "manager" : "natural"} />
         ) : current && mode === "manager" ? (
-          <LibraryManagerView libraryId={current.id} />
+          <LibraryManagerView libraryId={current.id} initialPathId={managerPathId} />
         ) : (
         <>
             {/* 库头：搜索 + 视图切换 */}
@@ -732,8 +734,15 @@ export default function LibraryHome() {
                               {card}
                             </button>
                           ) : isFolder ? (
-                            // 纯目录文件夹：进入文件管理器视图浏览
-                            <button type="button" onClick={() => setMode("manager")} className="block w-full text-left">
+                            // 纯目录文件夹：进入文件管理器视图并直接展开该目录
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setManagerPathId(col.id)
+                                setMode("manager")
+                              }}
+                              className="block w-full text-left"
+                            >
                               {card}
                             </button>
                           ) : href ? (
@@ -843,10 +852,13 @@ export default function LibraryHome() {
                               {row}
                             </button>
                           ) : isFolder ? (
-                            // 纯目录文件夹：进入文件管理器视图浏览
+                            // 纯目录文件夹：进入文件管理器视图并直接展开该目录
                             <button
                               type="button"
-                              onClick={() => setMode("manager")}
+                              onClick={() => {
+                                setManagerPathId(col.id)
+                                setMode("manager")
+                              }}
                               className="block w-full text-left"
                             >
                               {row}

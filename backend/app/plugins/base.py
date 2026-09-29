@@ -27,6 +27,10 @@ _SOURCE_ORDER = {"user": 0, "official": 1, "core": 2}
 # 官方核心集合类型（kind）元数据：kind → {labelKey, icon, openRoute, unitLabelKey}
 # 插件的 kind（如 course）由插件在 plugin.json collection_kinds 声明，核心不写死
 CORE_COLLECTION_KINDS: dict[str, dict] = {
+    # 纯目录（无内容类型，仅用于组织文档）：无 openRoute，前端点击进入内部浏览
+    "folder": {
+        "labelKey": "core.library.kindFolder", "icon": "FolderTree", "unitLabelKey": "core.library.unitItem",
+    },
     "note": {
         "labelKey": "core.library.kindNote", "icon": "FileText",
         "openRoute": "/edit/{id}", "unitLabelKey": "core.library.unitDoc",
