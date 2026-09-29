@@ -22,6 +22,7 @@ import { useSettingsStore } from "@/stores/settings"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
+import { PageError, PageNotFound } from "@/components/layout/AsyncState"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet"
 import { OutlineNav } from "@/components/learn/OutlineNav"
@@ -35,6 +36,10 @@ export default function LearnPage() {
   const t = useT()
   const [col, setCol] = useState<Folder | null>(null)
   const [progress, setProgress] = useState<Progress | null>(null)
+  // 加载错误：后端不可达/404 时给出可重试的失败页，而非永久骨架屏
+  const [loadError, setLoadError] = useState<string | null>(null)
+  // 「标记学完」提交锁：防止连点产生重复 completedSections 条目
+  const doneBusyRef = useRef(false)
   const startRef = useRef(Date.now())
   const courseEnabled = usePluginEnabled("course")
 
@@ -90,7 +95,15 @@ export default function LearnPage() {
 
   const load = useCallback(async () => {
     if (!cid) return
-    const c = await api.getFolder(cid)
+    setLoadError(null)
+    let c: Folder
+    try {
+      c = await api.getFolder(cid)
+    } catch (e) {
+      setCol(null)
+      setLoadError(e instanceof Error ? e.message : String(e))
+      return
+    }
     setCol(c)
     // 学习进度是课程插件能力（动态引入，核心页面不静态依赖插件模块）：课程类型才加载
     if (c.kind === "course" && courseEnabled) {
@@ -238,20 +251,30 @@ export default function LearnPage() {
   }
 
   async function toggleDone() {
-    if (!cid || !sid) return
-    const { toggleCompleted } = await import("@/plugins/course/api")
-    const r = await toggleCompleted(cid, sid)
-    setProgress((p) =>
-      p
-        ? {
-            ...p,
-            completedSections: r.completed
-              ? [...p.completedSections, sid]
-              : p.completedSections.filter((x) => x !== sid),
-          }
-        : p,
-    )
-    toast.success(r.completed ? t("core.learn.markedCompleted") : t("core.learn.unmarkedCompleted"))
+    if (!cid || !sid || doneBusyRef.current) return
+    // 提交锁 + 去重写入：防止连点往 completedSections 追加重复 id
+    doneBusyRef.current = true
+    try {
+      const { toggleCompleted } = await import("@/plugins/course/api")
+      const r = await toggleCompleted(cid, sid)
+      setProgress((p) =>
+        p
+          ? {
+              ...p,
+              completedSections: r.completed
+                ? p.completedSections.includes(sid)
+                  ? p.completedSections
+                  : [...p.completedSections, sid]
+                : p.completedSections.filter((x) => x !== sid),
+            }
+          : p,
+      )
+      toast.success(r.completed ? t("core.learn.markedCompleted") : t("core.learn.unmarkedCompleted"))
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : t("common.failed"))
+    } finally {
+      doneBusyRef.current = false
+    }
   }
 
   function go(sectionId: string) {
@@ -300,7 +323,13 @@ export default function LearnPage() {
     }
   }, [t, isCourse, courseEnabled])
 
+  if (loadError) {
+    return <PageError message={loadError} onRetry={load} />
+  }
+
   if (!col || currentIndex === -1) {
+    // 已加载完但 sid 对不上任何小节（链接过期/小节已删）→ 明确的「不存在」态，而非骨架屏
+    if (col) return <PageNotFound />
     return (
       <div className="mx-auto max-w-3xl space-y-4 px-6 py-8">
         <Skeleton className="h-8 w-64" />

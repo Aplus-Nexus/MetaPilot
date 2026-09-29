@@ -25,6 +25,7 @@ import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { Badge } from "@/components/ui/badge"
 import { ScrollArea } from "@/components/ui/scroll-area"
+import { PageError } from "@/components/layout/AsyncState"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import {
   Select,
@@ -57,9 +58,18 @@ export default function EditPage() {
   const [dirty, setDirty] = useState(false)
   // 文件夹类型元数据（核心 + 插件声明）：kind 下拉动态渲染，不写死插件 kind
   const [kindMeta, setKindMeta] = useState<Record<string, FolderKindMeta>>({})
+  // 加载错误：后端不可达/404 时给出可重试的失败页，而非永久「加载中…」
+  const [loadError, setLoadError] = useState<string | null>(null)
 
   const load = useCallback(async () => {
-    if (cid) setCol(await api.getFolder(cid))
+    if (!cid) return
+    setLoadError(null)
+    try {
+      setCol(await api.getFolder(cid))
+    } catch (e) {
+      setCol(null)
+      setLoadError(e instanceof Error ? e.message : String(e))
+    }
   }, [cid])
 
   useEffect(() => {
@@ -67,8 +77,8 @@ export default function EditPage() {
     api.listFolderKinds().then(setKindMeta).catch(() => {})
   }, [load])
 
-  if (!col) {
-    return <p className="px-6 py-10 text-sm text-muted-foreground">{t("common.loading")}</p>
+  if (loadError || !col) {
+    return <PageError message={loadError ?? undefined} onRetry={load} />
   }
 
   async function saveCollection(patch: Partial<Folder>) {

@@ -22,6 +22,7 @@ import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Progress as ProgressBar } from "@/components/ui/progress"
 import { Skeleton } from "@/components/ui/skeleton"
+import { PageError } from "@/components/layout/AsyncState"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { SectionRing } from "@/components/learn/SectionRing"
 
@@ -33,10 +34,20 @@ export default function CoursePage() {
   const [progress, setProgress] = useState<Progress | null>(null)
   const [armedSid, setArmedSid] = useState<string | null>(null)
   const courseEnabled = usePluginEnabled("course")
+  // 加载错误：后端不可达/404 时给出可重试的失败页，而非永久骨架屏
+  const [loadError, setLoadError] = useState<string | null>(null)
 
   const load = useCallback(async () => {
     if (!cid) return
-    const c = await api.getFolder(cid)
+    setLoadError(null)
+    let c: Folder
+    try {
+      c = await api.getFolder(cid)
+    } catch (e) {
+      setCol(null)
+      setLoadError(e instanceof Error ? e.message : String(e))
+      return
+    }
     setCol(c)
     // 学习进度是课程插件能力：仅课程类型加载
     if (c.kind === "course" && courseEnabled) {
@@ -117,6 +128,10 @@ export default function CoursePage() {
       }
     }
   }, [t, isCourse, courseEnabled])
+
+  if (loadError) {
+    return <PageError message={loadError} onRetry={load} />
+  }
 
   if (!col) {
     return (

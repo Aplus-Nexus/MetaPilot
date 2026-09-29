@@ -382,6 +382,8 @@ export const coreZhCN: Record<string, string> = {
   "core.stats.resize": "调整大小（当前 {size}）",
   "core.stats.hide": "隐藏组件",
   "core.stats.manage": "管理组件",
+  "core.stats.noWidgets": "暂无统计组件",
+  "core.stats.noWidgetsHint": "当前没有可显示的统计组件。可在「插件」页启用提供统计能力的插件，或点击右上角「管理组件」确认是否全部被隐藏。",
   "core.stats.hiddenCount": "{count} 个已隐藏",
   "core.stats.manageDesc":
     "在「显示中」隐藏组件，或在「已隐藏」面板随时恢复显示；拖动统计页卡片可调整位置与顺序。",

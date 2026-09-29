@@ -53,4 +53,9 @@ export const commonZhCN: Record<string, string> = {
   "common.notFound": "页面不存在",
   "common.notFoundDesc": "链接可能已失效，或该功能由未启用的插件提供。",
   "common.backToLibrary": "回到我的库",
+  "common.retry": "重试",
+  "common.loadFailed": "内容加载失败",
+  "common.loadFailedDesc": "没能从服务端读取该内容，可能是后端未启动或数据已变动。重试无效时请确认后端正在运行。",
+  "core.resourceMissing": "内容不存在",
+  "core.resourceMissingDesc": "链接指向的文档、小节或文件夹可能已被删除，或链接已过期。",
 }

@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState } from "react"
+import { useCallback, useEffect, useMemo, useState } from "react"
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts"
-import { Eye, EyeOff, GripVertical, Maximize2, Minimize2, Settings2 } from "lucide-react"
+import { Eye, EyeOff, GripVertical, Maximize2, Minimize2, Settings2, ChartNoAxesColumn } from "lucide-react"
 
 import { useT, useI18nStore, translate } from "@/i18n"
 import {
@@ -17,6 +17,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
+import { EmptyHint, PageError } from "@/components/layout/AsyncState"
 import {
   Dialog,
   DialogContent,
@@ -63,21 +64,42 @@ export default function StatsPage() {
   const plugins = usePluginsStore((s) => s.plugins)
   const layout = useStatsLayoutStore()
   const [dragId, setDragId] = useState<string | null>(null)
+  // 加载状态：区分「仍在加载」与「加载失败」。此前三个接口均 .catch(() => {}) 静默失败，
+  // widgets 永远为空 → 主体网格渲染空，页面只剩标题，户看不到任何提示。
+  const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState<string | null>(null)
   const t = useT()
 
-  useEffect(() => {
-    api.statsWidgets().then(setWidgets).catch(() => {})
-    api.statsCoreSummary().then(setCore).catch(() => {})
-    if (courseEnabled) statsSummary("all").then(setCourse).catch(() => {})
+  const load = useCallback(async () => {
+    setLoading(true)
+    setLoadError(null)
+    try {
+      // 组件清单是主体渲染的唯一依据：它失败才算整页失败；
+      // 单个汇总接口失败不应拖垮整页（各 widget 内部自行处理缺失数据）。
+      const w = await api.statsWidgets()
+      setWidgets(w)
+      api.statsCoreSummary().then(setCore).catch(() => {})
+      if (courseEnabled) statsSummary("all").then(setCourse).catch(() => {})
+    } catch (e) {
+      setLoadError(e instanceof Error ? e.message : String(e))
+    } finally {
+      setLoading(false)
+    }
   }, [courseEnabled])
 
+  useEffect(() => {
+    load()
+  }, [load])
+
   // 可用组件 = core（恒可用）+ 来源插件已启用的
+  // 语义与 usePluginEnabled 保持一致（乐观：清单未加载时视为启用），
+  // 否则后端稍慢时课程组件会「先消失再出现」，造成布局跳动。
   const available = useMemo(
     () =>
       widgets.filter((w) => {
         if (w.source === "core") return true
         const p = plugins.find((x) => x.id === w.source)
-        return p ? p.enabled : false
+        return p ? p.enabled : true
       }),
     [widgets, plugins],
   )
@@ -121,6 +143,21 @@ export default function StatsPage() {
       </div>
 
       {/* 网格 */}
+      {loadError ? (
+        <PageError message={loadError} onRetry={load} />
+      ) : loading ? (
+        <div className="grid grid-cols-6 gap-4 auto-rows-min">
+          {[0, 1, 2, 3].map((i) => (
+            <Skeleton key={i} className={cn(SIZE_CLASS.md, SIZE_MIN_H.md)} />
+          ))}
+        </div>
+      ) : visibleWidgets.length === 0 ? (
+        <EmptyHint
+          title={t("core.stats.noWidgets")}
+          hint={t("core.stats.noWidgetsHint")}
+          icon={<ChartNoAxesColumn className="size-6" />}
+        />
+      ) : (
       <div className="grid grid-cols-6 gap-4 auto-rows-min">
         {visibleWidgets.map((w) => {
           const size = layout.size[w.id] || (w.defaultSize as WidgetSize) || "md"
@@ -176,6 +213,7 @@ export default function StatsPage() {
           )
         })}
       </div>
+      )}
     </div>
   )
 }

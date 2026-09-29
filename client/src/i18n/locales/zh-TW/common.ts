@@ -53,4 +53,9 @@ export const commonZhTW: Record<string, string> = {
   "common.notFound": "頁面不存在",
   "common.notFoundDesc": "連結可能已失效，或該功能由未啟用的插件提供。",
   "common.backToLibrary": "回到我的庫",
+  "common.retry": "重試",
+  "common.loadFailed": "內容載入失敗",
+  "common.loadFailedDesc": "無法從伺服器讀取該內容，可能是後端未啟動或資料已變動。重試無效時請確認後端正在執行。",
+  "core.resourceMissing": "內容不存在",
+  "core.resourceMissingDesc": "連結指向的文件、小節或資料夾可能已被刪除，或連結已過期。",
 }

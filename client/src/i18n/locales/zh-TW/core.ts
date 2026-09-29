@@ -355,6 +355,8 @@ export const coreZhTW: Record<string, string> = {
   "core.stats.resize": "調整大小（目前 {size}）",
   "core.stats.hide": "隱藏元件",
   "core.stats.manage": "管理元件",
+  "core.stats.noWidgets": "暫無統計元件",
+  "core.stats.noWidgetsHint": "目前沒有可顯示的統計元件。可在「插件」頁啟用提供統計能力的插件，或點擊右上角「管理元件」確認是否全部被隱藏。",
   "core.stats.hiddenCount": "{count} 個已隱藏",
   "core.stats.manageDesc":
     "在「顯示中」隱藏元件，或在「已隱藏」面板隨時恢復顯示；拖動統計頁卡片可調整位置與順序。",

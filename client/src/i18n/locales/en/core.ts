@@ -395,6 +395,9 @@ export const coreEn: Record<string, string> = {
   "core.stats.resize": "Resize (currently {size})",
   "core.stats.hide": "Hide widget",
   "core.stats.manage": "Manage widgets",
+  "core.stats.noWidgets": "No widgets yet",
+  "core.stats.noWidgetsHint":
+    "No stats widgets are available right now. Enable a plugin that provides stats, or use 'Manage widgets' in the top right to check whether they are all hidden.",
   "core.stats.hiddenCount": "{count} hidden",
   "core.stats.manageDesc":
     "Hide widgets under \"Visible\", or restore them anytime from the \"Hidden\" panel; drag cards on the stats page to rearrange.",

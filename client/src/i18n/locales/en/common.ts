@@ -54,4 +54,10 @@ export const commonEn: Record<string, string> = {
   "common.notFound": "Page not found",
   "common.notFoundDesc": "The link may be outdated, or the feature comes from a plugin that is not enabled.",
   "common.backToLibrary": "Back to library",
+  "common.retry": "Retry",
+  "common.loadFailed": "Failed to load content",
+  "common.loadFailedDesc":
+    "The content could not be read from the server. It may be that the backend is not running, or the data changed. If retrying does not help, check that the backend is up.",
+  "core.resourceMissing": "Content not found",
+  "core.resourceMissingDesc": "The document, section, or folder this link points to may have been deleted, or the link may have expired.",
 }
