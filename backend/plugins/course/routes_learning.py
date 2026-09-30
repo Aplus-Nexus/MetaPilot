@@ -165,6 +165,7 @@ def course_asset(cid: str, file: str, request: Request):
     importer = request.app.state.importer
     base = (Path(importer.assets_dir) / cid).resolve()
     target = (base / file).resolve()
-    if not str(target).startswith(str(base)) or not target.is_file():
+    # 用 is_relative_to 而非 str.startswith：后者会把 <base>_evil/x 误判为在 base 之内
+    if not target.is_relative_to(base) or not target.is_file():
         raise HTTPException(status_code=404, detail="资源不存在")
     return FileResponse(target)

@@ -22,6 +22,18 @@ from ..storage.store import LibraryStore, find_folder, gen_id, now_iso
 FORMAT_VERSION = 1
 
 
+def _is_within(base: Path, target: Path) -> bool:
+    """target 是否位于 base 之内（防路径穿越）。
+
+    用 is_relative_to 而非 str.startswith：后者会把
+    /assets/col1_evil/x 误判为在 /assets/col1 之内（前缀字符串匹配）。
+    """
+    try:
+        return target.is_relative_to(base)
+    except (ValueError, OSError):
+        return False
+
+
 class CourseImporter:
     def __init__(self, store: LibraryStore, assets_dir: Path):
         self.store = store
@@ -29,7 +41,6 @@ class CourseImporter:
         self.assets_dir.mkdir(parents=True, exist_ok=True)
 
     # ---------------- 校验 ----------------
-
     def validate(self, manifest: dict) -> list[str]:
         errors = []
         if not isinstance(manifest, dict):
@@ -127,12 +138,60 @@ class CourseImporter:
                     pass
             raise
 
-        # 资产落盘
-        col_dir = self.assets_dir / created[0]["collectionId"]
+        # 资产落盘：按「各集合实际引用了哪些资产」分发到各自的 assets/<cid>/ 目录。
+        #
+        # 读取端是 GET /api/plugins/course/assets/{cid}/{file}（cid 为集合自己的 id），
+        # 因此资产必须写进它所属集合的目录。此前无论包里有几个集合，资产一律写入
+        # created[0] 的目录 —— 规范允许 collections 为数组，故多集合课程包中
+        # 第二个及之后集合的交互块全部 404（页面白屏）。
+        #
+        # 分发规则（按可靠性排序）：
+        #   1. manifest 显式声明每个集合的包内资产前缀（assetPrefix / assetDir）；
+        #   2. 否则按交互块的 file 引用反查——把资产放到引用它的那个集合下；
+        #   3. 再否则（无任何集合引用该资产）归入第一个集合，保持单集合包的旧行为。
+        collections = manifest.get("folders", manifest.get("collections", [])) or []
+        declared = [str(c.get("assetPrefix") or c.get("assetDir") or "").strip().strip("/")
+                    for c in collections]
+        declared = [p for p in declared if p]
+
+        # 收集「集合下标 → 该集合引用到的资产相对路径」
+        ref_by_index: dict[int, set[str]] = {}
+        for idx, col_data in enumerate(collections):
+            refs: set[str] = set()
+            for doc_data in col_data.get("documents", []):
+                for sec_data in doc_data.get("sections", []):
+                    for block_data in sec_data.get("blocks", []):
+                        f = block_data.get("file")
+                        if isinstance(f, str) and f:
+                            refs.add(f.replace("\\", "/").lstrip("./"))
+            ref_by_index[idx] = refs
+
+        # asset -> 目标集合下标
+        owner: dict[str, int] = {}
+        for idx, refs in ref_by_index.items():
+            for f in refs:
+                owner.setdefault(f, idx)
+
         for rel, content in asset_files.items():
-            target = (col_dir / rel).resolve()
-            if not str(target).startswith(str(col_dir.resolve())):
-                continue  # 防路径穿越
+            norm = str(rel).replace("\\", "/").lstrip("./")
+            if declared:
+                # 规则 1：显式前缀最长匹配（支持多集合各自带目录前缀的包）
+                target_idx = 0
+                best = -1
+                for i, prefix in enumerate(declared):
+                    if (norm == prefix or norm.startswith(prefix + "/")) and len(prefix) > best:
+                        best, target_idx = len(prefix), i
+            elif norm in owner:
+                # 规则 2：按引用反查所属集合
+                target_idx = owner[norm]
+            else:
+                # 规则 3：无引用可依据（单集合包的老形态）→ 归入第一个集合
+                target_idx = 0
+
+            col_dir = (self.assets_dir / created[target_idx]["collectionId"]).resolve()
+            target = (col_dir / norm).resolve()
+            if not _is_within(col_dir, target):
+                continue  # 防路径穿越：宁可跳过，也不写到集合目录之外
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(content)
 
