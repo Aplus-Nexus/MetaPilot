@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { BookOpen, ChevronDown, Folder as FolderIcon, Trash2 } from "lucide-react"
 
 import { useT } from "@/i18n"
@@ -19,6 +19,8 @@ interface Props {
   readingProgress?: { pct: number }
   /** 点击圆圈二次确认后清空某一小节的完成进度。 */
   onClearSection?: (sectionId: string) => void
+  /** 大纲滚动视口：切换小节时用它判断当前项是否在可视区，避免盲目滚回顶部。 */
+  scrollRef?: React.RefObject<HTMLDivElement | null>
 }
 
 /** 判断文件夹节点子树（含嵌套文件夹与文档的小节）是否包含指定小节。 */
@@ -34,6 +36,7 @@ function DocBlock({
   onNavigate,
   readingProgress,
   onClearSection,
+  activeRef,
 }: {
   doc: Document
   currentSectionId: string
@@ -41,6 +44,8 @@ function DocBlock({
   onNavigate: (sectionId: string) => void
   readingProgress?: { pct: number }
   onClearSection?: (sectionId: string) => void
+  /** 当前小节节点引用，用于切换小节时自动滚动大纲到可见处。 */
+  activeRef?: React.RefObject<HTMLDivElement | null>
 }) {
   const [open, setOpen] = useState(() => doc.sections.some((s) => s.id === currentSectionId))
   const [armedSid, setArmedSid] = useState<string | null>(null)
@@ -85,6 +90,7 @@ function DocBlock({
           return (
             <div
               key={sec.id}
+              ref={active ? activeRef : undefined}
               onMouseLeave={() => setArmedSid((v) => (v === sec.id ? null : v))}
               className={cn(
                 "flex items-center gap-2 rounded-md px-2 py-1.5 text-[13px] transition-colors",
@@ -155,6 +161,7 @@ function FolderBlock({
   onNavigate,
   readingProgress,
   onClearSection,
+  activeRef,
 }: {
   node: FolderNode
   currentSectionId: string
@@ -162,6 +169,7 @@ function FolderBlock({
   onNavigate: (sectionId: string) => void
   readingProgress?: { pct: number }
   onClearSection?: (sectionId: string) => void
+  activeRef?: React.RefObject<HTMLDivElement | null>
 }) {
   const t = useT()
   const [open, setOpen] = useState(false)
@@ -188,6 +196,7 @@ function FolderBlock({
             onNavigate={onNavigate}
             readingProgress={readingProgress}
             onClearSection={onClearSection}
+            activeRef={activeRef}
           />
         ))}
         {node.documents.map((doc) => (
@@ -199,6 +208,7 @@ function FolderBlock({
             onNavigate={onNavigate}
             readingProgress={readingProgress}
             onClearSection={onClearSection}
+            activeRef={activeRef}
           />
         ))}
         {node.children.length === 0 && node.documents.length === 0 && (
@@ -216,9 +226,30 @@ export function OutlineNav({
   onNavigate,
   readingProgress,
   onClearSection,
+  scrollRef,
 }: Props) {
   const tree = buildFolderTree(folder)
   const t = useT()
+  // 当前小节 DOM 引用：用于切换小节时把大纲自动滚动到可见位置。
+  // 需求是「大纲需要滚动时跟随」——只在目标不在可视区时才滚动，
+  // 避免每次切换都把大纲拽回顶部、丢失用户已有的滚动位置。
+  const activeRef = useRef<HTMLDivElement | null>(null)
+  useEffect(() => {
+    const el = activeRef.current
+    const container = scrollRef?.current
+    if (!el || !container) return
+    // 等一帧，确保 Collapsible 已展开（当前小节所在文档/文件夹可能刚被自动打开）
+    const raf = requestAnimationFrame(() => {
+      const cRect = container.getBoundingClientRect()
+      const eRect = el.getBoundingClientRect()
+      const PAD = 12
+      const above = eRect.top < cRect.top + PAD
+      const below = eRect.bottom > cRect.bottom - PAD
+      if (!above && !below) return // 已在可视区：不打扰用户当前滚动位置
+      el.scrollIntoView({ block: above ? "start" : "end", behavior: "smooth" })
+    })
+    return () => cancelAnimationFrame(raf)
+  }, [currentSectionId, scrollRef])
   // 课程总进度：已完成小节 / 全部小节（与目录圆圈同源，顶部给一个整体视图）
   const allSections = folder.documents.flatMap((d) => d.sections)
   const totalSections = allSections.length
@@ -258,6 +289,7 @@ export function OutlineNav({
             onNavigate={onNavigate}
             readingProgress={readingProgress}
             onClearSection={onClearSection}
+            activeRef={activeRef}
           />
         ))}
         {tree.rootDocuments.map((doc) => (
@@ -269,6 +301,7 @@ export function OutlineNav({
             onNavigate={onNavigate}
             readingProgress={readingProgress}
             onClearSection={onClearSection}
+            activeRef={activeRef}
           />
         ))}
       </nav>

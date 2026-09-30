@@ -59,6 +59,8 @@ export default function LearnPage() {
   const autoCompletedRef = useRef(false)
   // 本小节已作答题数（由 AnswerProvider 上报，驱动「全部做完」判定与导航进度）
   const [answeredCount, setAnsweredCount] = useState(0)
+  // 左栏大纲滚动视口：传给 OutlineNav 以便切换小节时把当前项滚动到可见处
+  const outlineRef = useRef<HTMLDivElement>(null)
 
   // ---- 左栏目录：可拖拽拉伸宽度 + 收起/展开（localStorage 记忆） ----
   const [navOpen, setNavOpen] = useState(() => localStorage.getItem("learn.navOpen") !== "0")
@@ -392,7 +394,7 @@ export default function LearnPage() {
         </div>
         {navOpen && (
           <>
-            <ScrollArea className="h-[calc(100%-48px)]">
+            <ScrollArea viewportRef={outlineRef} className="h-[calc(100%-48px)]">
               <div className="p-3">
                 <OutlineNav
                   folder={col}
@@ -401,12 +403,30 @@ export default function LearnPage() {
                   onNavigate={go}
                   readingProgress={readingProgress}
                   onClearSection={clearSection}
+                scrollRef={outlineRef}
                 />
               </div>
             </ScrollArea>
             <div
               onMouseDown={startResize}
-              className="absolute inset-y-0 right-0 w-1.5 cursor-col-resize transition-colors hover:bg-primary/40"
+              role="separator"
+              aria-orientation="vertical"
+              aria-label={t("core.learn.resizeNav")}
+              aria-valuenow={navWidth}
+              aria-valuemin={200}
+              aria-valuemax={520}
+              tabIndex={0}
+              // 键盘可达：左右方向键以 16px 步进调整，Shift 加速
+              onKeyDown={(e) => {
+                if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return
+                e.preventDefault()
+                const step = e.shiftKey ? 48 : 16
+                const delta = e.key === "ArrowRight" ? step : -step
+                const w = Math.min(520, Math.max(200, navWidthRef.current + delta))
+                setNavWidth(w)
+                localStorage.setItem("learn.navWidth", String(w))
+              }}
+              className="absolute inset-y-0 right-0 z-10 w-1.5 cursor-col-resize touch-none select-none transition-colors hover:bg-primary/40 focus-visible:bg-primary/60 focus-visible:outline-none"
               title={t("core.learn.resizeNav")}
             />
           </>
@@ -440,7 +460,7 @@ export default function LearnPage() {
                 <SheetHeader className="border-b">
                   <SheetTitle className="text-sm">{col.name}</SheetTitle>
                 </SheetHeader>
-                <ScrollArea className="h-[calc(100%-60px)]">
+                <ScrollArea viewportRef={outlineRef} className="h-[calc(100%-60px)]">
                   <div className="p-3">
                     <OutlineNav
                       folder={col}
@@ -449,6 +469,7 @@ export default function LearnPage() {
                       onNavigate={go}
                       readingProgress={readingProgress}
                       onClearSection={clearSection}
+                scrollRef={outlineRef}
                     />
                   </div>
                 </ScrollArea>
