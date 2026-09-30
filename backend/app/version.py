@@ -11,4 +11,4 @@
 写在各自 plugin.json 的 version 字段。插件的 source=official 表示官方维护、
 不可禁用/删除，其版本不必等于项目版本（例：项目 1.1.4 时 course 为 1.2.0）。
 """
-VERSION = "1.1.4"
+VERSION = "1.1.5"

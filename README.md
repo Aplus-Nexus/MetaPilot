@@ -1,6 +1,6 @@
 # MetaPilot
 
-> 版本 **1.1.4**（版本单一来源：`backend/app/version.py`，项目版本 = 桌面打包版本 = 核心虚拟条目版本）· 交互式学习平台 · 学 / 练 / 玩 / 库 · 支持桌面端（Electron）分发
+> 版本 **1.1.5**（版本单一来源：`backend/app/version.py`，项目版本 = 桌面打包版本 = 核心虚拟条目版本）· 交互式学习平台 · 学 / 练 / 玩 / 库 · 支持桌面端（Electron）分发
 
 ![MetaPilot 首页截图](docs/screenshot.png)
 
@@ -100,8 +100,8 @@ node scripts/package-electron.mjs --linux    # 仅 Linux（AppImage + deb）
 推送 `v*` 标签（如 `v1.1.4`）即自动在 GitHub Actions 三平台构建并发布 Release（`各端安装包` 上传到 Release assets）：
 
 ```bash
-git tag v1.1.4
-git push origin v1.1.4
+git tag v1.1.5
+git push origin v1.1.5
 ```
 
 workflow 定义见 `.github/workflows/release.yml`，与本地打包脚本共用同一打包链路。
@@ -115,6 +115,7 @@ workflow 定义见 `.github/workflows/release.yml`，与本地打包脚本共用
 
 | 版本 | 变更 |
 |---|---|
+| **1.1.5** | 稳定性与体验修复：修复生产/桌面模式 SPA fallback 失效（深链接刷新返回 JSON 404）；Electron 打包与 dev 模式带齐全部官方插件（此前只带 course）；注册 `folder` 集合类型（纯目录不再被误标「笔记」、其内文档可正常打开）；接通文档阅读入口（`note`/`kb` 集合可直接阅读）；修复多集合课程包交互资产丢失（第二个起全部 404）；集合类型 kind 加白名单校验（含文档集合不得降级为纯目录）；编辑页离页前确认；详情页/统计页加载三态（失败可重试，不再永久骨架屏）；全站错误边界与 404 兜底；统一 UI token（警告态与统计热力图随主题）；`desensitize`/`ai_insight`/`symlink` 补使用教程（教程 5 → 10 篇）；zip 资产路径穿越防护加固；画布导航抽屉去除 N+1 请求 |
 | **1.1.4** | 版本号统一为单一来源（`backend/app/version.py`）；支持桌面端 Electron 打包分发（后端/前端/插件随应用内置，数据目录与 `.env` 位于用户数据目录，前端静态资源由后端同源托管）；官方核心插件「课程」更名「交互式学习」（仅名字与提示语）；交互块高度可拖拽/自适应/全屏；限时答题模块（隐藏题/超时自动提交/可重试/接续上一题）；动态交互 HTML 组件（AI 生成文本 / 添加评判上下文 / 结束提交 AI 评判结果页）；官方核心文档库：库与软链接统一、双视图、`.mpf`/`.canvas` 原生阅读、数据目录（vault）可配置与迁移、AI 洞察规划实时路线与 SSE 流式输出 |
 | 1.1.2 | 核心文档能力独立于课程插件：`/learn` `/edit` 改为官方核心路由；kind 注册表驱动创建/转换扩展点；集合创建默认 `note` 不默认 `course` |
 | 1.1.1 | AI 统一网关（chat/embed/rerank 中转、用量与成本统计）；本地 embedding / LLM / rerank 服务一键下载启停 |

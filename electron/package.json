@@ -1,8 +1,8 @@
 {
   "name": "metapilot-desktop",
   "productName": "MetaPilot",
-  "version": "1.1.4",
-  "description": "MetaPilot 交互式学习平台桌面版（官方核心插件版本号 = 项目版本，打包时由 scripts/package-electron.mjs 覆写）",
+  "version": "1.1.5",
+  "description": "MetaPilot 交互式学习平台桌面版（项目版本 = 桌面打包版本 = 核心虚拟条目版本，打包时由 scripts/package-electron.mjs 从 backend/app/version.py 覆写）",
   "author": "MetaPilot",
   "license": "MIT",
   "homepage": "https://github.com/JulianRyder01/MetaPilot",
