@@ -231,11 +231,15 @@ export default function CanvasPage() {
     let alive = true
     ;(async () => {
       try {
+        // 库摘要（/api/libraries）的 folders 已带 id/name/kind，足够筛出图表集合。
+        // 此前对每个库再调 getLibrary 拉完整详情（含全部文档/小节/块），
+        // N 个库就是 N+1 次请求并传输大量无用数据。
         const libs = await api.listLibraries()
         const out: { libId: string; libName: string; canvases: { id: string; name: string }[] }[] = []
         for (const lib of libs) {
-          const full = await api.getLibrary(lib.id)
-          const canvases = (full.folders ?? []).filter((c) => c.kind === "canvas")
+          const canvases = (lib.folders ?? [])
+            .filter((c) => c.kind === "canvas")
+            .map((c) => ({ id: c.id, name: c.name }))
           if (canvases.length) out.push({ libId: lib.id, libName: lib.name, canvases })
         }
         if (alive) setDrawerLibs(out)
