@@ -93,6 +93,8 @@ export const coreEn: Record<string, string> = {
   "core.learn.resetConfirm": "Clear all answers in this section?",
   "core.learn.resetYes": "Clear and redo",
   "core.learn.resetNo": "Cancel",
+  "core.learn.readerMode": "Fullscreen reading",
+  "core.learn.exitReader": "Exit fullscreen",
   "core.learn.courseProgress": "Course progress",
   "core.learn.courseProgressPct": "{done} / {total} sections · {pct}%",
   "core.learn.clearedProgress": "Progress cleared",

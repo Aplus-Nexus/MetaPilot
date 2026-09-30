@@ -8,6 +8,8 @@ import {
   Circle,
   Link2,
   ListTree,
+  Maximize2,
+  Minimize2,
   PanelLeftClose,
   PanelLeftOpen,
   RotateCcw,
@@ -61,6 +63,32 @@ export default function LearnPage() {
   const [answeredCount, setAnsweredCount] = useState(0)
   // 左栏大纲滚动视口：传给 OutlineNav 以便切换小节时把当前项滚动到可见处
   const outlineRef = useRef<HTMLDivElement>(null)
+  // 答题进度（由 SectionBody 上报）：供左栏大纲底部悬浮工具条渲染。
+  // docked=false 表示顶部工具条已滚出视口，此时在左下角浮出紧凑版。
+  const [quizBar, setQuizBar] = useState<{ total: number; answered: number; pct: number; docked: boolean } | null>(null)
+  const [resetConfirming, setResetConfirming] = useState(false)
+  const resetRequestRef = useRef(0)
+  // 全屏阅读：隐藏左栏大纲，正文占满窗口（Esc 退出，见下 useEffect）
+  const [readerMode, setReaderMode] = useState(false)
+
+  // 全屏阅读：Esc 退出。切小节时自动退回普通模式，避免在新章节里仍处于无导航状态。
+  useEffect(() => {
+    if (!readerMode) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setReaderMode(false)
+    }
+    window.addEventListener("keydown", onKey)
+    return () => window.removeEventListener("keydown", onKey)
+  }, [readerMode])
+  useEffect(() => {
+    setReaderMode(false)
+  }, [sid])
+  /** 接收 SectionBody 上报的答题进度。用 useCallback 固定引用，
+   *  否则每次 setState 都会让下游 effect 再跑一遍，形成无意义循环。 */
+  const handleQuizProgress = useCallback(
+    (p: { total: number; answered: number; pct: number; docked: boolean }) => setQuizBar(p),
+    [],
+  )
 
   // ---- 左栏目录：可拖拽拉伸宽度 + 收起/展开（localStorage 记忆） ----
   const [navOpen, setNavOpen] = useState(() => localStorage.getItem("learn.navOpen") !== "0")
@@ -379,9 +407,11 @@ export default function LearnPage() {
       <aside
         style={navOpen ? { width: navWidth } : undefined}
         className={cn(
-          "relative z-20 hidden min-h-0 shrink-0 border-r bg-card/50 lg:block",
-          !navOpen && "w-0 overflow-hidden border-r-0",
-        )}
+            "relative z-20 hidden min-h-0 shrink-0 flex-col border-r bg-card/50 lg:flex",
+            !navOpen && "w-0 overflow-hidden border-r-0",
+            // 全屏阅读时整栏隐藏，正文占满宽度
+            readerMode && "!hidden",
+          )}
       >
         <div className={cn("flex h-12 items-center gap-2 border-b pr-2", navOpen ? "pl-4" : "pl-0")}>
           {navOpen && <ListTree className="size-4 shrink-0 text-muted-foreground" />}
@@ -398,7 +428,8 @@ export default function LearnPage() {
         </div>
         {navOpen && (
           <>
-            <ScrollArea viewportRef={outlineRef} className="h-[calc(100%-48px)]">
+            {/* 大纲区：可伸缩滚动；底部工具条 shrink-0 贴底，不随大纲一起滚走 */}
+            <ScrollArea viewportRef={outlineRef} className="min-h-0 flex-1">
               <div className="p-3">
                 <OutlineNav
                   folder={col}
@@ -411,6 +442,77 @@ export default function LearnPage() {
                 />
               </div>
             </ScrollArea>
+
+            {/* 底部固定区：答题进度 + 重做 + 全屏阅读。
+                顶部工具条滚出视口时，悬浮版就出现在这里（属于大纲，不占用正文）。 */}
+            <div className="shrink-0 border-t px-3 py-2.5">
+              {/* 全屏阅读开关：始终可见 */}
+              <Button
+                size="sm"
+                variant="ghost"
+                className="mb-2 w-full justify-start"
+                onClick={() => setReaderMode((v) => !v)}
+                title={t("core.learn.readerMode")}
+              >
+                {readerMode ? <Minimize2 className="size-4" /> : <Maximize2 className="size-4" />}
+                {t(readerMode ? "core.learn.exitReader" : "core.learn.readerMode")}
+              </Button>
+
+              {quizBar && quizBar.total > 0 && (
+                <div className="rounded-lg border bg-card px-3 py-2">
+                  <div className="mb-1.5 flex items-center justify-between gap-2 text-xs">
+                    <span className="text-muted-foreground">
+                      {t("core.learn.quizProgress", { done: quizBar.answered, total: quizBar.total })}
+                    </span>
+                    <span className="font-medium tabular-nums">{quizBar.pct}%</span>
+                  </div>
+                  <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
+                    <div
+                      className={cn(
+                        "h-full rounded-full transition-all",
+                        quizBar.pct >= 100 ? "bg-emerald-500" : "bg-primary",
+                      )}
+                      style={{ width: `${quizBar.pct}%` }}
+                    />
+                  </div>
+                  <div className="mt-2">
+                    {resetConfirming ? (
+                      <div className="flex flex-col gap-1.5">
+                        <span className="text-xs text-muted-foreground">{t("core.learn.resetConfirm")}</span>
+                        <div className="flex items-center gap-1.5">
+                          <Button
+                            size="sm"
+                            variant="destructive"
+                            className="flex-1"
+                            onClick={() => {
+                              resetRequestRef.current += 1
+                              setResetConfirming(false)
+                              setReadRatio(0)
+                              autoCompletedRef.current = false
+                            }}
+                          >
+                            {t("core.learn.resetYes")}
+                          </Button>
+                          <Button size="sm" variant="ghost" onClick={() => setResetConfirming(false)}>
+                            {t("core.learn.resetNo")}
+                          </Button>
+                        </div>
+                      </div>
+                    ) : (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="w-full"
+                        onClick={() => setResetConfirming(true)}
+                      >
+                        <RotateCcw className="size-4" />
+                        {t("core.learn.resetSection")}
+                      </Button>
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
             <div
               onMouseDown={startResize}
               role="separator"
@@ -436,7 +538,7 @@ export default function LearnPage() {
           </>
         )}
       </aside>
-      {!navOpen && (
+      {!navOpen && !readerMode && (
         <div className="hidden w-8 shrink-0 items-stretch border-r bg-card/50 lg:flex">
           <Button
             variant="ghost"
@@ -458,7 +560,7 @@ export default function LearnPage() {
           <div className="flex min-w-0 items-center gap-2">
             <Sheet>
               <SheetTrigger asChild>
-                <Button variant="ghost" size="icon" className="lg:hidden">
+                <Button variant="ghost" size="icon" className={cn("lg:hidden", readerMode && "hidden")}>
                   <ListTree className="size-4" />
                 </Button>
               </SheetTrigger>
@@ -506,7 +608,13 @@ export default function LearnPage() {
 
         {/* 组件流 */}
         <ScrollArea viewportRef={viewportRef} className="min-h-0 flex-1">
-          <article className="mx-auto max-w-3xl space-y-6 px-4 py-6 sm:px-6">
+          {/* 全屏阅读时放宽正文宽度（3xl -> 5xl），仍保留行宽上限以保证可读性 */}
+          <article
+            className={cn(
+              "mx-auto space-y-6 px-4 py-6 sm:px-6",
+              readerMode ? "max-w-5xl" : "max-w-3xl",
+            )}
+          >
             <header>
               <p className="text-xs font-medium uppercase tracking-wide text-primary">
                 {current.doc.name}
@@ -547,6 +655,8 @@ export default function LearnPage() {
                 canTrack={canTrack}
                 section={current.section}
                 onAnswersChange={setAnsweredCount}
+                onProgress={handleQuizProgress}
+                resetSignal={resetRequestRef.current}
                 onResetDone={() => {
                   setReadRatio(0)
                   autoCompletedRef.current = false
@@ -589,6 +699,20 @@ export default function LearnPage() {
         </div>
       </div>
 
+      {/* 全屏阅读：左栏已隐藏，退出入口固定在右上角（不依赖左栏，避免无处可退） */}
+      {readerMode && (
+        <Button
+          size="sm"
+          variant="outline"
+          onClick={() => setReaderMode(false)}
+          className="fixed right-6 top-16 z-50 shadow-md"
+          title={t("core.learn.exitReader")}
+        >
+          <Minimize2 className="size-4" />
+          {t("core.learn.exitReader")}
+        </Button>
+      )}
+
       {/* 左下角「问 AI」：弹出式问答面板（全局状态） */}
       <AskAiPanel />
     </div>
@@ -609,6 +733,8 @@ function SectionContent({
   section,
   onAnswersChange,
   onResetDone,
+  onProgress,
+  resetSignal,
 }: {
   cid: string
   canTrack: boolean
@@ -616,15 +742,35 @@ function SectionContent({
   /** 已作答题数变化时上报，驱动「读到底部且全做完」判定。 */
   onAnswersChange?: (n: number) => void
   onResetDone?: () => void
+  /** 答题进度上报（供左栏大纲底部悬浮工具条使用）。 */
+  onProgress?: (p: { total: number; answered: number; pct: number; docked: boolean }) => void
+  /** 外部重做信号（来自左栏大纲底部的「重做」按钮）；变化时重建 Provider。 */
+  resetSignal?: number
 }) {
   const t = useT()
   const [inner, setInner] = useState(0)
   const [confirming, setConfirming] = useState(false)
+  const lastSignal = useRef(resetSignal ?? 0)
+
+  // 外部（左栏底部「重做」）触发：先清后端作答，再靠 key 变化重建 Provider 复位题目块。
+  // 直接改 key 只会重挂载组件，不会删掉已落库的答案，所以必须显式调清空接口。
+  useEffect(() => {
+    const sig = resetSignal ?? 0
+    if (sig === lastSignal.current) return
+    lastSignal.current = sig
+    setInner((v) => v + 1)
+    setConfirming(false)
+    if (canTrack && cid && section.id) {
+      void import("@/plugins/course/api")
+        .then((m) => m.clearSectionAnswers(cid, section.id))
+        .catch(() => {})
+    }
+  }, [resetSignal, canTrack, cid, section.id])
 
   return (
     <AnswerProvider
       // key 绑定 section：切换小节时整个 Provider 重建，天然清空上一节的本地 state
-      key={`${section.id}:${inner}`}
+      key={`${section.id}:${inner}:${resetSignal ?? 0}`}
       cid={cid}
       sid={section.id}
       enabled={canTrack}
@@ -647,6 +793,7 @@ function SectionContent({
         resetConfirmText={t("core.learn.resetConfirm")}
         resetYes={t("core.learn.resetYes")}
         resetNo={t("core.learn.resetNo")}
+        onProgress={onProgress}
       />
     </AnswerProvider>
   )
@@ -666,6 +813,7 @@ function SectionBody({
   resetConfirmText,
   resetYes,
   resetNo,
+  onProgress,
 }: {
   section: Section
   cid: string
@@ -679,6 +827,8 @@ function SectionBody({
   resetConfirmText: string
   resetYes: string
   resetNo: string
+  /** 答题进度上报（供左栏大纲底部悬浮工具条使用）。 */
+  onProgress?: (p: { total: number; answered: number; pct: number; docked: boolean }) => void
 }) {
   const { answers, reset, epoch } = useAnswerCtx()
   /** 确认重做：先让 Provider 清空后端作答并复位题目块，再通知外层重置阅读进度。 */
@@ -695,8 +845,9 @@ function SectionBody({
     [answers],
   )
   const pct = total > 0 ? Math.min(100, Math.round((answered / total) * 100)) : 0
-  // 工具条是否已滚出视口：IntersectionObserver 观察顶部锚点。
-  // 滚出后在左下角浮出紧凑版，避免长章节里「已答 x/y」和「重做」按钮消失在几千字之外。
+  // 顶部工具条是否已滚出视口：IntersectionObserver 观察顶部锚点。
+  // 滚出后由左栏大纲底部浮出紧凑版（见 LearnPage 的 aside），
+  // 避免长章节里「已答 x/y」和「重做」按钮消失在几千字之外。
   const [docked, setDocked] = useState(true)
   const anchorRef = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -710,6 +861,12 @@ function SectionBody({
     io.observe(el)
     return () => io.disconnect()
   }, [total])
+
+  // 把答题进度与重做动作上报给页面层：悬浮版要渲染在左栏大纲里，
+  // 而大纲不在本 Provider 子树内，所以这里只做状态搬运。
+  useEffect(() => {
+    onProgress?.({ total, answered, pct, docked })
+  }, [total, answered, pct, docked, onProgress])
 
   return (
     <div className="space-y-6">
@@ -743,42 +900,6 @@ function SectionBody({
               {resetLabel}
             </Button>
           )}
-        </div>
-      )}
-
-      {/* 滚出视口后的左下角悬浮版：fixed 脱离文档流，不与左侧大纲抢位（大纲在 z 更高层） */}
-      {total > 0 && !docked && (
-        <div
-          className="pointer-events-none fixed bottom-4 left-4 z-30"
-          // 内联偏移而非 Tailwind 任意值：自定义属性 var() 在任意值里不会被静态提取，
-          // 用内联 style 才能确保「让开左栏」一定生效（收窄/展开/拖拽都实时跟随）。
-          style={{ left: "calc(var(--learn-nav-w) + 16px)" }}
-        >
-          <div className="pointer-events-auto flex items-center gap-3 rounded-full border bg-card/95 px-4 py-2 shadow-lg backdrop-blur">
-            <span className="text-xs text-muted-foreground">{progressText(answered, total)}</span>
-            <div className="h-1.5 w-24 overflow-hidden rounded-full bg-muted">
-              <div
-                className={cn("h-full rounded-full transition-all", pct >= 100 ? "bg-emerald-500" : "bg-primary")}
-                style={{ width: `${pct}%` }}
-              />
-            </div>
-            <span className="text-xs font-medium tabular-nums">{pct}%</span>
-            {confirming ? (
-              <>
-                <Button size="sm" variant="destructive" onClick={handleReset}>
-                  {resetYes}
-                </Button>
-                <Button size="sm" variant="ghost" onClick={onCancelConfirm}>
-                  {resetNo}
-                </Button>
-              </>
-            ) : (
-              <Button size="sm" variant="outline" onClick={onAskConfirm}>
-                <RotateCcw className="size-4" />
-                {resetLabel}
-              </Button>
-            )}
-          </div>
         </div>
       )}
 

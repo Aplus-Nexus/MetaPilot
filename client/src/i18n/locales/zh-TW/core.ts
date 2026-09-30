@@ -93,6 +93,8 @@ export const coreZhTW: Record<string, string> = {
   "core.learn.resetConfirm": "清空本節全部作答？",
   "core.learn.resetYes": "清空重做",
   "core.learn.resetNo": "取消",
+  "core.learn.readerMode": "全屏閱讀",
+  "core.learn.exitReader": "退出全屏",
   "core.learn.courseProgress": "課程總進度",
   "core.learn.courseProgressPct": "{done} / {total} 節 · {pct}%",
   "core.learn.clearedProgress": "已清除該小節進度",
