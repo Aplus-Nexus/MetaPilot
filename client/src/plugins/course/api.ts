@@ -6,6 +6,11 @@ import { BASE, request, type Folder, type GradeResult, type Progress, type Stats
 
 export const getProgress = (cid: string) => request<Progress>(`/plugins/course/progress/${cid}`)
 
+/** 全库学习进度：{collectionId: Progress}。
+ *  注意尾斜杠——没有它会被 /{cid} 捕获，cid 变空串。
+ *  「开始」页的最近学习排序与进行中课程统计都基于它（含 updatedAt）。 */
+export const allProgress = () => request<Record<string, Progress>>("/plugins/course/progress/")
+
 export const toggleCompleted = (cid: string, sid: string) =>
   request<{ completed: boolean }>(`/plugins/course/progress/${cid}/toggle/${sid}`, { method: "PUT" })
 

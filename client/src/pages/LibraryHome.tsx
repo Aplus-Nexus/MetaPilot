@@ -12,12 +12,14 @@ import {
   FolderTree,
   Grid3X3,
   LayoutGrid,
+  Library,
   List,
   MoreHorizontal,
   Pin,
   PinOff,
   Plus,
   Search,
+  Sparkles,
   Star,
   Trash2,
   Workflow,
@@ -55,6 +57,7 @@ import { Badge } from "@/components/ui/badge"
 import { Skeleton } from "@/components/ui/skeleton"
 import { ImportDialog } from "@/components/library/ImportDialog"
 import { LibraryManagerView } from "@/components/library/LibraryManagerView"
+import { StartTab } from "@/components/library/StartTab"
 import { MountBrowser } from "@/components/symlink/MountBrowser"
 import {
   contextMenuItems,
@@ -104,6 +107,8 @@ export default function LibraryHome() {
   const [openMenuId, setOpenMenuId] = useState<string | null>(null)
   // 显示模式：natural 自然卡片视图（普通库样式）/ manager 文件管理器视图（软链接样式），库与软链接统一
   const [mode, setMode] = useState<"natural" | "manager">("natural")
+  // 右侧二级视图：start 开始页（仪表盘）/ library 库内容。开始页默认展示。
+  const [view2, setView2] = useState<"start" | "library">("start")
   // 文件管理器视图要直接打开的顶层集合 id（从卡片点击带入，避免停在库根需再点一次）
   const [managerPathId, setManagerPathId] = useState<string | null>(null)
   // 批量选择模式（多选当前库的顶层集合执行删除/移动到/创建副本）
@@ -204,6 +209,24 @@ export default function LibraryHome() {
   }
 
   const currentMount = mounts.find((m) => m.id === currentMountId) ?? null
+
+  /** 「开始」页点击集合卡片：先切到对应库与库视图，再按 kind 打开
+   *  （纯目录进文件管理器、其它 kind 走 openRoute、无路由则留在库视图）。 */
+  const openCollectionFromStart = useCallback(
+    (folder: LibraryMeta["folders"][number], libraryId: string) => {
+      setCurrentLibraryId(libraryId)
+      setCurrentMountId(null)
+      setView2("library")
+      if (folder.kind === "folder") {
+        setManagerPathId(folder.id)
+        setMode("manager")
+        return
+      }
+      const href = kindHref(kindMeta[folder.kind], folder.id)
+      if (href) navigate(href)
+    },
+    [kindMeta, navigate, setCurrentLibraryId, setCurrentMountId],
+  )
 
   function selectLibrary(id: string) {
     setCurrentMountId(null) // 切回库视角
@@ -480,6 +503,37 @@ export default function LibraryHome() {
 
       {/* 右侧：库内容 / 软链接内容（软链接视为库，直接在此浏览） */}
       <section className="min-w-0 flex-1">
+        {/* 顶部两个视图：开始（仪表盘）/ 库（集合浏览）。开始页在库内容之上。 */}
+        <div className="mb-4 flex items-center gap-1 border-b">
+          <button
+            onClick={() => setView2("start")}
+            className={cn(
+              "-mb-px flex items-center gap-1.5 border-b-2 px-3 py-2 text-sm font-medium transition-colors",
+              view2 === "start"
+                ? "border-primary text-primary"
+                : "border-transparent text-muted-foreground hover:text-foreground",
+            )}
+          >
+            <Sparkles className="size-4" />
+            {t("core.start.tab")}
+          </button>
+          <button
+            onClick={() => setView2("library")}
+            className={cn(
+              "-mb-px flex items-center gap-1.5 border-b-2 px-3 py-2 text-sm font-medium transition-colors",
+              view2 === "library"
+                ? "border-primary text-primary"
+                : "border-transparent text-muted-foreground hover:text-foreground",
+            )}
+          >
+            <Library className="size-4" />
+            {t("core.start.tabLibrary")}
+          </button>
+        </div>
+        {view2 === "start" ? (
+          <StartTab libraries={libraries} kindMeta={kindMeta} onOpenCollection={openCollectionFromStart} />
+        ) : (
+        <>
         {/* 显示模式切换：自然卡片视图 / 文件管理器视图（库与软链接共用同一套） */}
         <div className="mb-3 flex items-center justify-end">
           <div className="flex items-center rounded-md border">
@@ -892,6 +946,8 @@ export default function LibraryHome() {
               <p className="text-sm text-muted-foreground">{t("core.library.selectPlaceholder")}</p>
             )}
           </>
+        )}
+        </>
         )}
       </section>
 
