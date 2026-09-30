@@ -10,11 +10,12 @@ import {
   ListTree,
   PanelLeftClose,
   PanelLeftOpen,
+  RotateCcw,
 } from "lucide-react"
 import { toast } from "@/lib/toast"
 
 import { useT } from "@/i18n"
-import { api, type Folder, type Progress } from "@/lib/api"
+import { api, type Folder, type Progress, type Section } from "@/lib/api"
 import { cn } from "@/lib/utils"
 import { resolveRefTarget } from "@/lib/tree"
 import { usePluginEnabled } from "@/stores/plugins"
@@ -29,6 +30,15 @@ import { OutlineNav } from "@/components/learn/OutlineNav"
 import { BlockRenderer } from "@/components/learn/BlockRenderer"
 import { TimedQuizProvider } from "@/components/learn/timed/TimedQuizProvider"
 import { AskAiPanel } from "@/components/learn/AskAiPanel"
+import { AnswerProvider, useAnswerCtx } from "@/components/learn/answers/AnswerProvider"
+
+/** 需要作答的题目块类型（决定「读完且做完」判定与导航答题进度环）。 */
+const QUESTION_TYPES = new Set([
+  "single_choice",
+  "multiple_choice",
+  "fill_blank",
+  "short_answer",
+])
 
 export default function LearnPage() {
   const { cid, sid } = useParams()
@@ -43,10 +53,12 @@ export default function LearnPage() {
   const startRef = useRef(Date.now())
   const courseEnabled = usePluginEnabled("course")
 
-  // ---- 小节阅读进度（页面滑动比例）与"滑到底部自动标记学完" ----
+  // ---- 小节阅读进度（页面滑动比例）与"滑到底部 + 题目做完自动标记学完" ----
   const viewportRef = useRef<HTMLDivElement>(null)
   const [readRatio, setReadRatio] = useState(0)
   const autoCompletedRef = useRef(false)
+  // 本小节已作答题数（由 AnswerProvider 上报，驱动「全部做完」判定与导航进度）
+  const [answeredCount, setAnsweredCount] = useState(0)
 
   // ---- 左栏目录：可拖拽拉伸宽度 + 收起/展开（localStorage 记忆） ----
   const [navOpen, setNavOpen] = useState(() => localStorage.getItem("learn.navOpen") !== "0")
@@ -191,11 +203,17 @@ export default function LearnPage() {
   const isCourse = col?.kind === "course"
   const canTrack = isCourse && courseEnabled
 
-  /** 当前小节的实时阅读进度（页面滑动比例 0~1），供目录圆圈显示部分进度。 */
+  /** 当前小节需要作答的题目总数（用于「读到底部且全部做完」才自动标记学完）。 */
+  const totalQuestions = useMemo(() => {
+    if (!current) return 0
+    return current.section.blocks.filter((b) => QUESTION_TYPES.has(b.type)).length
+  }, [current])
+
+  /** 当前小节实时阅读进度（页面滑动比例 0~1），供目录圆圈显示部分进度。 */
   const readingProgress =
     canTrack && current && current.section.blocks.length > 0 ? { pct: readRatio } : undefined
 
-  /** 自动标记学完（滚动读完一节后触发一次）。 */
+  /** 自动标记学完：需同时满足「读到本节底部」与「本节题目全部作答」。 */
   async function markAutoComplete() {
     if (!cid || !sid || !canTrack) return
     if (completedRef.current.has(sid)) {
@@ -203,6 +221,8 @@ export default function LearnPage() {
       return
     }
     if (autoCompletedRef.current) return
+    // 本节有题目且尚未全部作答：先不标记，等用户做完后由答题回调或滚动再次触发
+    if (totalQuestions > 0 && answeredCount < totalQuestions) return
     autoCompletedRef.current = true
     try {
       const { toggleCompleted } = await import("@/plugins/course/api")
@@ -311,6 +331,15 @@ export default function LearnPage() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cid, sid, canTrack, current?.section.id])
+
+  // 本节题目全部做完时主动尝试标记学完（不要求用户再滚一次）：
+  // 若已滚动到底部则立即标记；否则等待到底部后再由滚动回调触发。
+  useEffect(() => {
+    if (totalQuestions > 0 && answeredCount >= totalQuestions && readRatio >= 0.95) {
+      void markAutoComplete()
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [answeredCount, totalQuestions, readRatio])
   const warnedRef = useRef(false)
   useEffect(() => {
     if (isCourse && !courseEnabled && !warnedRef.current) {
@@ -484,18 +513,19 @@ export default function LearnPage() {
                 </Button>
               </div>
             )}
-            <div className="space-y-6">
-              <TimedQuizProvider>
-                {current.section.blocks.map((block) => (
-                  <BlockRenderer key={block.id} block={block} collectionId={cid!} />
-                ))}
-                {current.section.blocks.length === 0 && (
-                  <p className="rounded-lg border border-dashed p-8 text-center text-sm text-muted-foreground">
-                    {t("core.learn.emptySection")}
-                  </p>
-                )}
-              </TimedQuizProvider>
-            </div>
+            {/* 本节内容：包裹答题持久化 Provider（刷新不丢答案 + 支持重做） */}
+            <TimedQuizProvider>
+              <SectionContent
+                cid={cid!}
+                canTrack={canTrack}
+                section={current.section}
+                onAnswersChange={setAnsweredCount}
+                onResetDone={() => {
+                  setReadRatio(0)
+                  autoCompletedRef.current = false
+                }}
+              />
+            </TimedQuizProvider>
           </article>
         </ScrollArea>
 
@@ -536,4 +566,160 @@ export default function LearnPage() {
       <AskAiPanel />
     </div>
   )
+}
+
+/**
+ * 本节内容容器：内含答题持久化 Provider。
+ *
+ * 为什么要单独拆成组件（而不是在 LearnPage 里直接用 useAnswerCtx）：
+ *  - 题目块必须位于 AnswerProvider 之内，才能读到 answers / save；
+ *  - 而「重做」按钮也要读写同一份状态，因此二者应同处 Provider 内；
+ *  - LearnPage 只负责传入 section，避免把答题状态泄漏到页面层。
+ */
+function SectionContent({
+  cid,
+  canTrack,
+  section,
+  onAnswersChange,
+  onResetDone,
+}: {
+  cid: string
+  canTrack: boolean
+  section: Section
+  /** 已作答题数变化时上报，驱动「读到底部且全做完」判定。 */
+  onAnswersChange?: (n: number) => void
+  onResetDone?: () => void
+}) {
+  const t = useT()
+  const [inner, setInner] = useState(0)
+  const [confirming, setConfirming] = useState(false)
+
+  return (
+    <AnswerProvider
+      // key 绑定 section：切换小节时整个 Provider 重建，天然清空上一节的本地 state
+      key={`${section.id}:${inner}`}
+      cid={cid}
+      sid={section.id}
+      enabled={canTrack}
+      onAnswersChange={onAnswersChange}
+    >
+      <SectionBody
+        section={section}
+        cid={cid}
+        confirming={confirming}
+        onAskConfirm={() => setConfirming(true)}
+        onCancelConfirm={() => setConfirming(false)}
+        onReset={() => {
+          setInner((v) => v + 1)
+          setConfirming(false)
+          onResetDone?.()
+        }}
+        emptyHint={t("core.learn.emptySection")}
+        progressText={(done, total) => t("core.learn.quizProgress", { done, total })}
+        resetLabel={t("core.learn.resetSection")}
+        resetConfirmText={t("core.learn.resetConfirm")}
+        resetYes={t("core.learn.resetYes")}
+        resetNo={t("core.learn.resetNo")}
+      />
+    </AnswerProvider>
+  )
+}
+
+/** Provider 内部：可调用 useAnswerCtx，负责工具条与题目块渲染。 */
+function SectionBody({
+  section,
+  cid,
+  confirming,
+  onAskConfirm,
+  onCancelConfirm,
+  onReset,
+  emptyHint,
+  progressText,
+  resetLabel,
+  resetConfirmText,
+  resetYes,
+  resetNo,
+}: {
+  section: Section
+  cid: string
+  confirming: boolean
+  onAskConfirm: () => void
+  onCancelConfirm: () => void
+  onReset: () => void
+  emptyHint: string
+  progressText: (done: number, total: number) => string
+  resetLabel: string
+  resetConfirmText: string
+  resetYes: string
+  resetNo: string
+}) {
+  const { answers, reset, epoch } = useAnswerCtx()
+  /** 确认重做：先让 Provider 清空后端作答并复位题目块，再通知外层重置阅读进度。 */
+  const handleReset = useCallback(() => {
+    reset()
+    onReset()
+  }, [reset, onReset])
+  const total = useMemo(
+    () => section.blocks.filter((b) => QUESTION_TYPES.has(b.type)).length,
+    [section.blocks],
+  )
+  const answered = useMemo(
+    () => Object.values(answers).filter((r) => r.submitted || hasAnswerValue(r.value)).length,
+    [answers],
+  )
+  const pct = total > 0 ? Math.min(100, Math.round((answered / total) * 100)) : 0
+
+  return (
+    <div className="space-y-6">
+      {total > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-card px-4 py-3">
+          <div className="min-w-0 flex-1">
+            <div className="mb-1.5 flex items-center justify-between gap-2 text-xs">
+              <span className="text-muted-foreground">{progressText(answered, total)}</span>
+              <span className="font-medium tabular-nums">{pct}%</span>
+            </div>
+            <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
+              <div
+                className={cn("h-full rounded-full transition-all", pct >= 100 ? "bg-emerald-500" : "bg-primary")}
+                style={{ width: `${pct}%` }}
+              />
+            </div>
+          </div>
+          {confirming ? (
+            <div className="flex items-center gap-2">
+              <span className="text-xs text-muted-foreground">{resetConfirmText}</span>
+              <Button size="sm" variant="destructive" onClick={handleReset}>
+                {resetYes}
+              </Button>
+              <Button size="sm" variant="ghost" onClick={onCancelConfirm}>
+                {resetNo}
+              </Button>
+            </div>
+          ) : (
+            <Button size="sm" variant="outline" onClick={onAskConfirm}>
+              <RotateCcw className="size-4" />
+              {resetLabel}
+            </Button>
+          )}
+        </div>
+      )}
+
+      {section.blocks.length === 0 ? (
+        <p className="rounded-lg border border-dashed p-8 text-center text-sm text-muted-foreground">
+          {emptyHint}
+        </p>
+      ) : (
+        section.blocks.map((block) => (
+          <BlockRenderer key={`${epoch}:${block.id}`} block={block} collectionId={cid} />
+        ))
+      )}
+    </div>
+  )
+}
+
+function hasAnswerValue(v: unknown): boolean {
+  if (v == null) return false
+  if (typeof v === "string") return v.trim().length > 0
+  if (Array.isArray(v)) return v.length > 0
+  return true
 }

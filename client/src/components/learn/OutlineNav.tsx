@@ -218,9 +218,37 @@ export function OutlineNav({
   onClearSection,
 }: Props) {
   const tree = buildFolderTree(folder)
+  const t = useT()
+  // 课程总进度：已完成小节 / 全部小节（与目录圆圈同源，顶部给一个整体视图）
+  const allSections = folder.documents.flatMap((d) => d.sections)
+  const totalSections = allSections.length
+  const doneSections = allSections.filter((s) => completedSet.has(s.id)).length
+  const pct = totalSections > 0 ? Math.round((doneSections / totalSections) * 100) : 0
   return (
     <TooltipProvider>
       <nav className="space-y-1">
+        {totalSections > 0 && (
+          <div className="mb-3 rounded-lg border bg-card px-3 py-2.5">
+            <div className="mb-1.5 flex items-center justify-between gap-2 text-xs">
+              <span className="text-muted-foreground">{t("core.learn.courseProgress")}</span>
+              <span className="font-medium tabular-nums">
+                {t("core.learn.courseProgressPct", { done: doneSections, total: totalSections, pct })}
+              </span>
+            </div>
+            <div
+              className="h-1.5 w-full overflow-hidden rounded-full bg-muted"
+              role="progressbar"
+              aria-valuenow={pct}
+              aria-valuemin={0}
+              aria-valuemax={100}
+            >
+              <div
+                className={cn("h-full rounded-full transition-all", pct >= 100 ? "bg-emerald-500" : "bg-primary")}
+                style={{ width: `${pct}%` }}
+              />
+            </div>
+          </div>
+        )}
         {tree.roots.map((node) => (
           <FolderBlock
             key={node.id}

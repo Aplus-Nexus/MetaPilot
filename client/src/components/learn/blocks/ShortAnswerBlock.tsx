@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button"
 import { Textarea } from "@/components/ui/textarea"
 import { Badge } from "@/components/ui/badge"
 import { useTimedQuestion } from "@/components/learn/timed/TimedQuizProvider"
+import { useAnswerCtx } from "@/components/learn/answers/AnswerProvider"
 import { CountdownBanner, HiddenRevealHint, RetryButton, TimedLockNotice } from "@/components/learn/timed/TimedBits"
 
 interface Props {
@@ -30,11 +31,23 @@ interface Props {
 
 export function ShortAnswerBlock({ block }: Props) {
   const t = useT()
-  const [answer, setAnswer] = useState("")
+  const blockId = block.id ?? ""
+  const { answers, save } = useAnswerCtx()
+  const restored = answers[blockId]
+  const [answer, setAnswer] = useState(() => (typeof restored?.value === "string" ? restored.value : ""))
   const [result, setResult] = useState<GradeResult | null>(null)
   const [grading, setGrading] = useState(false)
   const aiGraded = block.aiGraded !== false
   const q = useTimedQuestion(block.id ?? "", block as Record<string, unknown>)
+
+  // 恢复：已提交过的作答不自动重新判题（避免刷新即产生 AI 调用），
+  // 但保留用户原文，解析结果需再次提交才刷新。
+  const wasSubmitted = restored?.submitted ?? false
+  // 打字即保存（未提交）：刷新后不会丢草稿
+  useEffect(() => {
+    if (!wasSubmitted && answer) save(blockId, answer, false)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [answer])
 
   async function submit() {
     if (grading) return
@@ -48,6 +61,8 @@ export function ShortAnswerBlock({ block }: Props) {
         userAnswer: answer,
       })
       setResult(r)
+      // 主观题为 AI 判题：记分数与是否达标，供「全部做完」判定与刷新恢复
+      save(blockId, answer, true, r.isCorrect, typeof r.score === "number" ? r.score : null)
       q.notifyCompleted()
     } catch (e) {
       toast.error(e instanceof Error ? e.message : t("core.learn.gradeFailed"))

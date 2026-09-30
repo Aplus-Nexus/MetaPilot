@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Badge } from "@/components/ui/badge"
 import { useTimedQuestion } from "@/components/learn/timed/TimedQuizProvider"
+import { useAnswerCtx } from "@/components/learn/answers/AnswerProvider"
 import { CountdownBanner, HiddenRevealHint, RetryButton, TimedLockNotice } from "@/components/learn/timed/TimedBits"
 
 interface Props {
@@ -30,11 +31,29 @@ interface Props {
 export function FillBlankBlock({ block }: Props) {
   const t = useT()
   const blanks = block.blanks ?? []
-  const [inputs, setInputs] = useState<string[]>(blanks.map(() => ""))
+  const blockId = block.id ?? ""
+  const { answers, save } = useAnswerCtx()
+  const restored = answers[blockId]
+  const [inputs, setInputs] = useState<string[]>(() => {
+    const v = restored?.value
+    if (Array.isArray(v) && v.every((x) => typeof x === "string")) {
+      const arr = v as string[]
+      // 空位数可能因课程更新而变化：按现有 blanks 长度对齐
+      return blanks.map((_, i) => arr[i] ?? "")
+    }
+    return blanks.map(() => "")
+  })
   const [result, setResult] = useState<GradeResult | null>(null)
   const [grading, setGrading] = useState(false)
   const aiGraded = block.aiGraded !== false && blanks.length > 0
   const q = useTimedQuestion(block.id ?? "", block as Record<string, unknown>)
+
+  const wasSubmitted = restored?.submitted ?? false
+  // 输入即保存草稿（未提交），刷新后不丢已填内容
+  useEffect(() => {
+    if (!wasSubmitted && inputs.some((x) => x)) save(blockId, inputs, false)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [inputs])
 
   async function submit() {
     if (grading) return
@@ -49,6 +68,7 @@ export function FillBlankBlock({ block }: Props) {
           userAnswer,
         })
         setResult(r)
+        save(blockId, inputs, true, r.isCorrect, typeof r.score === "number" ? r.score : null)
         q.notifyCompleted()
       } catch (e) {
         toast.error(e instanceof Error ? e.message : t("core.learn.gradeFailed"))
@@ -60,6 +80,7 @@ export function FillBlankBlock({ block }: Props) {
       const correct = blanks.map((b, i) => (inputs[i] ?? "").trim() === b.trim())
       const score = Math.round((correct.filter(Boolean).length / blanks.length) * 100)
       setResult({ score, feedback: "", isCorrect: score >= 60 })
+      save(blockId, inputs, true, score >= 60, score)
       q.notifyCompleted()
     }
   }

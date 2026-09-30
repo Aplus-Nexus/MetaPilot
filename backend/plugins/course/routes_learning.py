@@ -4,7 +4,7 @@
 （返回 503 + 启用提示）。MetaPilot 核心仅保留文档库的浏览与 Markdown 阅读。
 """
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import FileResponse
@@ -12,6 +12,7 @@ from pydantic import BaseModel, field_validator
 
 from app.plugins.base import requires_plugin
 from app.services.ai_grader import AIGrader
+from app.storage.answers import AnswerStore
 from app.storage.progress import ProgressStore
 from app.storage.stats import StatsStore
 
@@ -20,6 +21,14 @@ from app.storage.stats import StatsStore
 progress_router = APIRouter(
     prefix="/api/plugins/course/progress",
     tags=["course-progress"],
+    dependencies=[Depends(requires_plugin("course"))],
+)
+
+# ---------------- 答题记录（刷新不丢答案 / 重做本章节） ----------------
+
+answers_router = APIRouter(
+    prefix="/api/plugins/course/answers",
+    tags=["course-answers"],
     dependencies=[Depends(requires_plugin("course"))],
 )
 
@@ -59,6 +68,58 @@ def set_position(cid: str, body: PositionIn, request: Request):
 @progress_router.get("/")
 def all_progress(request: Request):
     return _progress(request).all()
+
+
+# ---------------- 答题记录 ----------------
+
+
+def _answers(request: Request) -> AnswerStore:
+    return request.app.state.answers
+
+
+class AnswerIn(BaseModel):
+    """单题作答。value 为题面相关的用户输入（选项下标数组 / 填空列表 / 主观题文本）。"""
+
+    blockId: str
+    value: Any = None
+    submitted: bool = False
+    correct: Optional[bool] = None
+    score: Optional[float] = None
+
+
+@answers_router.get("/{cid}")
+def get_collection_answers(cid: str, request: Request):
+    """整门课程的作答记录（按小节分组）。"""
+    return _answers(request).get_collection(cid)
+
+
+@answers_router.get("/{cid}/{sid}")
+def get_section_answers(cid: str, sid: str, request: Request):
+    """某小节全部题目的作答记录，供页面初始化时恢复。"""
+    return _answers(request).get_section(cid, sid)
+
+
+@answers_router.put("/{cid}/{sid}")
+def save_answer(cid: str, sid: str, body: AnswerIn, request: Request):
+    """保存单题作答。按 blockId 覆盖，天然幂等。"""
+    rec = _answers(request).save_answer(
+        cid, sid, body.blockId, body.value, body.submitted, body.correct, body.score
+    )
+    return {"ok": True, "record": rec}
+
+
+@answers_router.delete("/{cid}/{sid}")
+def clear_section_answers(cid: str, sid: str, request: Request):
+    """清空某小节全部作答（= 重做本章节）。返回清掉的题目数。"""
+    n = _answers(request).clear_section(cid, sid)
+    return {"ok": True, "cleared": n}
+
+
+@answers_router.delete("/{cid}")
+def clear_collection_answers(cid: str, request: Request):
+    """清空整门课程全部作答。返回清掉的题目数。"""
+    n = _answers(request).clear_collection(cid)
+    return {"ok": True, "cleared": n}
 
 
 # ---------------- 学习时长统计 ----------------

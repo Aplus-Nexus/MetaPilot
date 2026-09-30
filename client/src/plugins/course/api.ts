@@ -15,6 +15,42 @@ export const setPosition = (cid: string, documentId: string, sectionId: string) 
     body: JSON.stringify({ documentId, sectionId }),
   })
 
+/** 答题记录：刷新页面后据此恢复用户已作答的题目。 */
+export type AnswerRecord = {
+  value: unknown
+  submitted: boolean
+  correct: boolean | null
+  score: number | null
+  savedAt: string
+}
+export type SectionAnswers = Record<string, AnswerRecord>
+
+export const getSectionAnswers = (cid: string, sid: string) =>
+  request<SectionAnswers>(`/plugins/course/answers/${cid}/${sid}`)
+
+export const getCollectionAnswers = (cid: string) =>
+  request<Record<string, SectionAnswers>>(`/plugins/course/answers/${cid}`)
+
+export const saveAnswer = (
+  cid: string,
+  sid: string,
+  blockId: string,
+  value: unknown,
+  submitted: boolean,
+  correct?: boolean | null,
+  score?: number | null,
+) =>
+  request<{ ok: boolean }>(`/plugins/course/answers/${cid}/${sid}`, {
+    method: "PUT",
+    body: JSON.stringify({ blockId, value, submitted, correct, score }),
+  })
+
+/** 重做本章节：清空该小节全部作答。 */
+export const clearSectionAnswers = (cid: string, sid: string) =>
+  request<{ ok: boolean; cleared: number }>(`/plugins/course/answers/${cid}/${sid}`, {
+    method: "DELETE",
+  })
+
 export const addSession = (data: Record<string, unknown>) =>
   request<Record<string, unknown>>("/plugins/course/stats/sessions", {
     method: "POST",

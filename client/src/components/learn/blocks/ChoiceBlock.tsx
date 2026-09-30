@@ -6,6 +6,7 @@ import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { useTimedQuestion } from "@/components/learn/timed/TimedQuizProvider"
+import { useAnswerCtx } from "@/components/learn/answers/AnswerProvider"
 import {
   CountdownBanner,
   HiddenRevealOverlay,
@@ -36,8 +37,14 @@ const LETTERS = ["A", "B", "C", "D", "E", "F"]
 export function ChoiceBlock({ block }: Props) {
   const t = useT()
   const multiple = block.type === "multiple_choice" || Array.isArray(block.answers)
-  const [selected, setSelected] = useState<number[]>([])
-  const [submitted, setSubmitted] = useState(false)
+  const blockId = block.id ?? ""
+  const { answers, save, epoch } = useAnswerCtx()
+  // 恢复：优先用后端已存作答；epoch 变化（重做）时由 key 强制重挂载，此处仅取空
+  const restored = epoch >= 0 ? answers[blockId] : undefined
+  const [selected, setSelected] = useState<number[]>(
+    () => (Array.isArray(restored?.value) ? (restored.value as number[]) : []),
+  )
+  const [submitted, setSubmitted] = useState<boolean>(() => restored?.submitted ?? false)
   const q = useTimedQuestion(block.id ?? "", block as Record<string, unknown>)
 
   const correctSet = useMemo(() => {
@@ -55,15 +62,27 @@ export function ChoiceBlock({ block }: Props) {
 
   const submittedRef = useRef(submitted)
   submittedRef.current = submitted
+  // 超时自动提交回调读取最新勾选（闭包捕获的 selected 可能是旧值）
+  const selectedRef = useRef(selected)
+  selectedRef.current = selected
 
   function toggle(i: number) {
     if (submitted || q.timeup) return
-    setSelected((prev) => (multiple ? (prev.includes(i) ? prev.filter((x) => x !== i) : [...prev, i]) : [i]))
+    setSelected((prev) => {
+      const next = multiple ? (prev.includes(i) ? prev.filter((x) => x !== i) : [...prev, i]) : [i]
+      // 选中也算「做过」（未提交也保存，便于刷新后保留勾选）
+      save(blockId, next, false)
+      return next
+    })
   }
 
   function submit() {
     if (submittedRef.current) return
     setSubmitted(true)
+    // 提交时一并落库判题结果，刷新后仍能显示对错与解析
+    const sel = new Set(selected)
+    const ok = selected.length > 0 && sel.size === correctSet.size && [...sel].every((x) => correctSet.has(x))
+    save(blockId, selected, true, ok)
     q.notifyCompleted()
   }
 
@@ -72,6 +91,13 @@ export function ChoiceBlock({ block }: Props) {
   autoSubmitRef.current = () => {
     if (!submittedRef.current) {
       setSubmitted(true)
+      // 超时提交同样落库，避免刷新后这题回退成未作答
+      const sel = new Set(selectedRef.current)
+      const ok =
+        selectedRef.current.length > 0 &&
+        sel.size === correctSet.size &&
+        [...sel].every((x) => correctSet.has(x))
+      save(blockId, selectedRef.current, true, ok)
       q.notifyCompleted()
     }
   }
