@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { useNavigate } from "react-router-dom"
 import * as Lucide from "lucide-react"
 import { BookOpen, CheckSquare, ChevronRight, Copy, FileText, FolderInput, FolderPlus, FolderTree, Trash2, Workflow, X } from "lucide-react"
@@ -70,13 +70,24 @@ export function LibraryManagerView({ libraryId, initialPathId }: { libraryId: st
     api.listFolderKinds().then(setKindMeta).catch(() => {})
   }, [libraryId])
 
-  // 深链接到指定顶层集合：lib 就绪后按 id 展开为 path。
-  // 此前从库首页点文件夹只 setMode("manager")，视图停在库根，
-  // 用户必须再点一次同名卡片才能进入自己刚建的文件夹。
+  // 深链接到指定顶层集合：从库首页点文件夹时直接展开到该目录，
+  // 避免视图停在库根、用户必须再点一次同名卡片。
+  //
+  // 用 ref 记录「已消费的 initialPathId」而不是依赖 lib 对象：
+  // load() 每次刷新（刷新按钮、批量操作、重命名后）都会换新的 lib 引用，
+  // 若直接依赖 lib，用户浏览到深层目录后任意一次刷新都会被拽回顶层。
+  const consumedPathIdRef = useRef<string | null>(null)
   useEffect(() => {
-    if (!lib || !initialPathId) return
+    if (!lib || !initialPathId) {
+      consumedPathIdRef.current = null
+      return
+    }
+    // 已经处理过这个 id：库内刷新不应重置用户的浏览位置
+    if (consumedPathIdRef.current === initialPathId) return
     const target = lib.folders.find((f) => f.id === initialPathId)
-    if (target) setPath([target])
+    if (!target) return // 目标已被删除：保持当前视图，不报错
+    consumedPathIdRef.current = initialPathId
+    setPath([target])
   }, [lib, initialPathId])
 
   const current = useMemo(() => {

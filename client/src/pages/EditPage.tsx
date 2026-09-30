@@ -317,9 +317,11 @@ export default function EditPage() {
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              {/* 文档类类型动态渲染（kind 注册表，排除画布）：核心类型 + 插件声明的类型，不写死 */}
+              {/* 文档类类型动态渲染（kind 注册表）：核心类型 + 插件声明的类型，不写死。
+                  排除 canvas（有独立的画布页）与 folder（纯目录、无文档结构；
+                  若允许改成 folder，已有的文档会变为无入口的失联数据）。 */}
               {Object.entries(kindMeta)
-                .filter(([k]) => k !== "canvas")
+                .filter(([k]) => k !== "canvas" && k !== "folder")
                 .map(([k, meta]) => (
                   <SelectItem key={k} value={k}>
                     {t(meta.labelKey ?? k)}
@@ -598,7 +600,7 @@ export default function EditPage() {
                   <button
                     type="button"
                     onClick={() => removeBlock(b.id)}
-                    className="shrink-0 rounded p-0.5 text-muted-foreground opacity-0 transition-opacity hover:bg-accent hover:text-destructive focus-visible:opacity-100 focus-visible:outline-none group-hover/block:opacity-100"
+                    className="shrink-0 rounded p-0.5 text-muted-foreground opacity-100 transition-opacity hover:bg-accent hover:text-destructive focus-visible:opacity-100 focus-visible:outline-none group-hover/block:opacity-100 lg:opacity-0"
                     title={t("core.edit.deleteBlockTitle")}
                     aria-label={t("core.edit.deleteBlockTitle")}
                   >

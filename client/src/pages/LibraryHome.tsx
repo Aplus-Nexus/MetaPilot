@@ -207,6 +207,9 @@ export default function LibraryHome() {
 
   function selectLibrary(id: string) {
     setCurrentMountId(null) // 切回库视角
+    // 切库时清空待展开目录：否则切回上一个库时，
+    // managerPathId 残留会把文件管理器视图莫名跳到旧文件夹
+    setManagerPathId(null)
     setCurrentLibraryId(id)
   }
 
@@ -492,7 +495,12 @@ export default function LibraryHome() {
               {t("core.library.modeNatural")}
             </button>
             <button
-              onClick={() => setMode("manager")}
+              onClick={() => {
+                // 手动切换到文件管理器视图时清空深链接目标，
+                // 否则会回到上次点开的那次文件夹（而非当前库根）
+                setManagerPathId(null)
+                setMode("manager")
+              }}
               className={cn(
                 "flex items-center gap-1 rounded-r-md px-2.5 py-1.5 text-xs",
                 mode === "manager" ? "bg-accent font-medium text-accent-foreground" : "text-muted-foreground hover:text-foreground",
