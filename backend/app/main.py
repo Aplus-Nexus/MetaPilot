@@ -7,7 +7,7 @@ import os
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 
@@ -103,19 +103,49 @@ def health():
 # 前端 dist 目录由 Electron 通过 METAPILOT_FRONTEND_DIST 传入（打包后随应用资源目录携带）。
 # 页面与 /api 同源，前端相对路径请求无需代理；未匹配 /api 的路径回退 index.html。
 from fastapi.staticfiles import StaticFiles
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 FRONTEND_DIST = os.environ.get("METAPILOT_FRONTEND_DIST", "").strip()
 if FRONTEND_DIST and Path(FRONTEND_DIST).is_dir():
     class SPAStaticFiles(StaticFiles):
-        """SPA 静态托管：文件存在则返回文件，否则回退 index.html（/api 未命中仍返回 404 JSON）。"""
+        """SPA 静态托管：文件存在则返回文件，否则回退 index.html。
+
+        实现要点（两处都必须处理，缺一不可）：
+        1. Starlette 的 StaticFiles.get_response 对缺失路径是
+           **raise HTTPException(404)** 而非 return 一个 404 响应，
+           覆写后判断 `response.status_code == 404` 永远不成立。
+        2. 构造时传了 html=True，StaticFiles 内部会用 404.html /
+           目录 index.html 回退；未命中时可能直接返回 index.html
+           （200）而不抛异常。
+        故这里先按前缀分流 API 请求，再对前端路由显式回退 index.html。
+        """
 
         async def get_response(self, path: str, scope):
-            response = await super().get_response(path, scope)
-            if response.status_code == 404:
-                if path.startswith("api/"):
+            # /api 路径必须在调用基类**之前**判定：构造时传了 html=True，
+            # StaticFiles 内部会对未命中路径回退 index.html 并返回 200，
+            # 既不抛异常、也无法靠状态码识别。若先调基类再判断，
+            # 前端接口 404 会被当成 200 的 HTML 页面，破坏 fetch 的错误处理。
+            # 注意：Starlette 传入的 path 在 Windows 上是 **反斜杠**
+            # （实测 '/api/missing' → 'api\\missing'），用 'api/' 前缀判断
+            # 在 Windows 上会永不成立，接口 404 便会被当成页面回退成 HTML。
+            # 故两种分隔符都要匹配。
+            is_api = path.startswith("api/") or path.startswith("api\\")
+            if is_api:
+                try:
+                    return await StaticFiles.get_response(self, path, scope)
+                except StarletteHTTPException:
                     return JSONResponse({"detail": "Not Found"}, status_code=404)
-                response = await super().get_response("index.html", scope)
-            return response
+            # 其余是前端路由：命中则返回文件，未命中则回退 index.html
+            try:
+                return await StaticFiles.get_response(self, path, scope)
+            except StarletteHTTPException as exc:
+                if exc.status_code != 404:
+                    raise
+            try:
+                return await StaticFiles.get_response(self, "index.html", scope)
+            except StarletteHTTPException:
+                # index.html 本身缺失说明构建产物不完整，如实报错
+                raise HTTPException(status_code=404, detail="Not Found")
 
     app.mount("/", SPAStaticFiles(directory=FRONTEND_DIST, html=True), name="frontend")
     print(f"[main] 托管前端构建产物: {FRONTEND_DIST}")
