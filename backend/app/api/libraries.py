@@ -8,6 +8,7 @@
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
 
+from ..plugins.base import manager
 from ..schemas import DefaultTargetIn, FolderIn, FolderPatch, LibraryIn, SubfolderIn
 from ..storage.store import LibraryStore
 
@@ -20,6 +21,27 @@ def _store(request: Request) -> LibraryStore:
 
 def _folder_not_found(e: KeyError):
     raise HTTPException(status_code=404, detail=str(e))
+
+
+def _validate_kind(kind: str) -> str:
+    """校验集合类型（kind）是否已注册：核心类型 + 插件声明的类型。
+
+    此前 create/update 对 kind 零校验，任意字符串（如 "bogus"）都会被持久化。
+    后果不只是「多出一个无图标无名称的集合」：未注册的 kind 拿不到
+    openRoute，前端会退化成「点击无反应 / 徽标回退成笔记」，
+    且该类型不受任何插件能力支持 —— 用户得到一个彻底失联的集合。
+
+    在此统一拦截，返回 400 并列出可用类型，便于前端提示与自纠。
+    """
+    if not kind or not kind.strip():
+        raise HTTPException(status_code=400, detail="kind 不能为空")
+    kinds = manager.collection_kinds()
+    if kind not in kinds:
+        raise HTTPException(
+            status_code=400,
+            detail=f"未知的集合类型: {kind}（可用: {', '.join(sorted(kinds))}）",
+        )
+    return kind
 
 
 @router.get("/libraries")
@@ -96,8 +118,9 @@ def set_default_target(body: DefaultTargetIn, request: Request):
 
 @router.post("/libraries/{lid}/folders")
 def create_folder(lid: str, body: FolderIn, request: Request):
+    kind = _validate_kind(body.kind or "note")
     try:
-        return _store(request).create_folder(lid, body.model_dump())
+        return _store(request).create_folder(lid, {**body.model_dump(), "kind": kind})
     except KeyError as e:
         _folder_not_found(e)
 
@@ -113,8 +136,22 @@ def get_folder(fid: str, request: Request):
 @router.put("/folders/{fid}")
 def update_folder(fid: str, body: FolderPatch, request: Request):
     """更新文件夹（顶层或嵌套，按 id 区分）。"""
+    data = body.model_dump(exclude_none=True)
+    if "kind" in data:
+        _validate_kind(data["kind"])
+        # 降级为纯目录会让其下文档变成无入口的失联数据（folder 只能浏览
+        # 不能阅读/编辑），故显式拒绝而不是静默接受。
+        if data["kind"] == "folder":
+            current = _store(request).get_folder_any(fid)
+            docs = current.get("documents") or []
+            if docs:
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"该集合包含 {len(docs)} 篇文档，不能改为纯目录（folder）；"
+                           f"请先删除或移动这些文档。",
+                )
     try:
-        return _store(request).update_folder_any(fid, body.model_dump(exclude_none=True))
+        return _store(request).update_folder_any(fid, data)
     except KeyError as e:
         _folder_not_found(e)
     except ValueError as e:
