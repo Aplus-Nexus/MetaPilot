@@ -150,11 +150,35 @@ if (!existsSync(join(ELECTRON_DIR, "node_modules", "electron"))) {
   execSync("npm install", { cwd: ELECTRON_DIR, stdio: "inherit" });
 }
 
-const flags = TARGETS.map((t) => `--${t}`).join(" ");
+// 直接用 node 执行 electron-builder 的 CLI 入口（跨平台最稳）。
+//
+// 此前走 `npx electron-builder`：在 Windows 上（spawnSync + shell:true）
+// npx 解析本地二进制失败，报 "'electron-builder' is not recognized"，
+// 而依赖其实已安装在 electron/node_modules —— 打包在最后一步失败。
+// 改为直接调 .bin 也不行：npm 装出来的 .bin/electron-builder 是
+// **Unix 符号链接**（→ ../electron-builder/cli.js），Windows 无法执行。
+// 故最终方案：`node <cli.js> <args>`，不依赖任何平台相关的 shim。
+const EB_CLI = join(ELECTRON_DIR, "node_modules", "electron-builder", "cli.js");
+if (!existsSync(EB_CLI)) {
+  console.log("  安装 electron / electron-builder 依赖 ...");
+  execSync("npm install", { cwd: ELECTRON_DIR, stdio: "inherit" });
+}
+if (!existsSync(EB_CLI)) {
+  console.error(`未找到 electron-builder CLI: ${EB_CLI}，请先在 electron/ 目录执行 npm install`);
+  process.exit(1);
+}
+
 const build = spawnSync(
-  "npx",
-  ["electron-builder", "--config", "electron-builder.yml", "--publish", "never", ...TARGETS.map((t) => `--${t}`)],
-  { cwd: ELECTRON_DIR, stdio: "inherit", shell: process.platform === "win32" },
+  process.execPath, // 当前 node 可执行文件
+  [
+    EB_CLI,
+    "--config",
+    "electron-builder.yml",
+    "--publish",
+    "never",
+    ...TARGETS.map((t) => `--${t}`),
+  ],
+  { cwd: ELECTRON_DIR, stdio: "inherit" },
 );
 if (build.status !== 0) {
   console.error("electron-builder 失败");
