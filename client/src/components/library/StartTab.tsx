@@ -279,7 +279,7 @@ export function StartTab({
           </div>
           {recent[0] && (
             <Button asChild size="sm" className="shrink-0">
-              <Link to={`/learn/${recent[0].libraryId}/${progressMap[recent[0].folder.id]?.lastPosition?.sectionId}`}>
+              <Link to={`/learn/${recent[0].folder.id}/${progressMap[recent[0].folder.id]?.lastPosition?.sectionId}`}>
                 {t("core.start.continue")}
               </Link>
             </Button>
@@ -318,7 +318,7 @@ export function StartTab({
               return (
                 <Link
                   key={c.folder.id}
-                  to={`/learn/${c.libraryId}/${p?.lastPosition?.sectionId}`}
+                  to={`/learn/${c.folder.id}/${p?.lastPosition?.sectionId}`}
                   className="block"
                 >
                   <Card className="h-full transition-shadow hover:shadow-md">

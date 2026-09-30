@@ -448,7 +448,6 @@ export const coreZhCN: Record<string, string> = {
   "core.stats.aiCallsShort": "{n} 次调用",
   "core.stats.aiTokensShort": "{n} tokens",
   "core.start.tab": "开始",
-  "core.start.tabLibrary": "库",
   "core.start.subtitle": "接着上次的地方继续，或者开一份新的。",
   "core.start.continue": "继续学习",
   "core.start.recentTitle": "最近学习",

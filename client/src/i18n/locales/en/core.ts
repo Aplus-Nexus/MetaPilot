@@ -463,7 +463,6 @@ export const coreEn: Record<string, string> = {
   "core.stats.aiCallsShort": "{n} calls",
   "core.stats.aiTokensShort": "{n} tokens",
   "core.start.tab": "Start",
-  "core.start.tabLibrary": "Library",
   "core.start.subtitle": "Pick up where you left off, or start something new.",
   "core.start.continue": "Continue learning",
   "core.start.recentTitle": "Recently learning",

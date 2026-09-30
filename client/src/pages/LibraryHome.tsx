@@ -12,7 +12,6 @@ import {
   FolderTree,
   Grid3X3,
   LayoutGrid,
-  Library,
   List,
   MoreHorizontal,
   Pin,
@@ -149,6 +148,8 @@ export default function LibraryHome() {
     if (!mounts.some((m) => m.id === mountId)) return
     setCurrentMountId(mountId)
     setMode("manager")
+    // 深链接进来是要看具体内容的，右侧不能停在「开始」页
+    setView2("library")
   }, [mounts, searchParams, setCurrentMountId])
 
   // 集合/文档统一操作（右键菜单与批量选择共用）：复制/移动/删除/重命名/打开
@@ -234,6 +235,8 @@ export default function LibraryHome() {
     // managerPathId 残留会把文件管理器视图莫名跳到旧文件夹
     setManagerPathId(null)
     setCurrentLibraryId(id)
+    // 切库要同步切回库内容视图，否则右侧仍停在「开始」页，看不到刚选的库
+    setView2("library")
   }
 
   // 「我的库」页分区扩展点（如软链接插件的挂载分区）：仅渲染已启用插件的分区
@@ -394,8 +397,22 @@ export default function LibraryHome() {
 
   return (
     <div className="mx-auto flex max-w-6xl gap-6 px-4 py-6 sm:px-6">
-      {/* 左侧：库列表 + 软链接 */}
+      {/* 左侧：开始入口 + 库列表 + 软链接 */}
       <aside className="w-56 shrink-0">
+        {/* 「开始」作为左栏的第一项：选中时右侧显示开始页，
+            否则显示对应库的内容。这样左栏始终是唯一的导航来源。 */}
+        <button
+          onClick={() => setView2("start")}
+          className={cn(
+            "mb-3 flex w-full items-center gap-2 rounded-lg border px-3 py-2.5 text-left transition-colors",
+            view2 === "start"
+              ? "border-primary bg-primary/10 text-primary"
+              : "hover:border-primary/40 hover:bg-accent/60",
+          )}
+        >
+          <Sparkles className="size-4 shrink-0" />
+          <span className="min-w-0 flex-1 truncate text-sm font-medium">{t("core.start.tab")}</span>
+        </button>
         <div className="mb-3 flex items-center justify-between">
           <h2 className="text-sm font-semibold text-muted-foreground">{t("core.library.library")}</h2>
           <div className="flex items-center gap-1">
@@ -501,35 +518,8 @@ export default function LibraryHome() {
         ))}
       </aside>
 
-      {/* 右侧：库内容 / 软链接内容（软链接视为库，直接在此浏览） */}
+      {/* 右侧：开始页 / 库内容（软链接视为库，直接在此浏览） */}
       <section className="min-w-0 flex-1">
-        {/* 顶部两个视图：开始（仪表盘）/ 库（集合浏览）。开始页在库内容之上。 */}
-        <div className="mb-4 flex items-center gap-1 border-b">
-          <button
-            onClick={() => setView2("start")}
-            className={cn(
-              "-mb-px flex items-center gap-1.5 border-b-2 px-3 py-2 text-sm font-medium transition-colors",
-              view2 === "start"
-                ? "border-primary text-primary"
-                : "border-transparent text-muted-foreground hover:text-foreground",
-            )}
-          >
-            <Sparkles className="size-4" />
-            {t("core.start.tab")}
-          </button>
-          <button
-            onClick={() => setView2("library")}
-            className={cn(
-              "-mb-px flex items-center gap-1.5 border-b-2 px-3 py-2 text-sm font-medium transition-colors",
-              view2 === "library"
-                ? "border-primary text-primary"
-                : "border-transparent text-muted-foreground hover:text-foreground",
-            )}
-          >
-            <Library className="size-4" />
-            {t("core.start.tabLibrary")}
-          </button>
-        </div>
         {view2 === "start" ? (
           <StartTab libraries={libraries} kindMeta={kindMeta} onOpenCollection={openCollectionFromStart} />
         ) : (

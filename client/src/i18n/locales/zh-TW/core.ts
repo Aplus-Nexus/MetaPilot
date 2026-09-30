@@ -421,7 +421,6 @@ export const coreZhTW: Record<string, string> = {
   "core.stats.aiCallsShort": "{n} 次呼叫",
   "core.stats.aiTokensShort": "{n} tokens",
   "core.start.tab": "開始",
-  "core.start.tabLibrary": "庫",
   "core.start.subtitle": "接著上次的地方繼續，或開一份新的。",
   "core.start.continue": "繼續學習",
   "core.start.recentTitle": "最近學習",
