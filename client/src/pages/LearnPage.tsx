@@ -370,12 +370,16 @@ export default function LearnPage() {
   }
 
   return (
-    <div className="flex h-[calc(100vh-56px)]">
+    <div
+      className="flex h-[calc(100vh-56px)]"
+      // 把大纲宽度暴露为 CSS 变量：悬浮工具条据此让开左栏，避免遮挡目录
+      style={{ "--learn-nav-w": navOpen ? `${navWidth}px` : "0px" } as React.CSSProperties}
+    >
       {/* 左栏大纲：可拖拽拉伸、可收起/展开（收起后显示窄条恢复按钮） */}
       <aside
         style={navOpen ? { width: navWidth } : undefined}
         className={cn(
-          "relative hidden shrink-0 border-r bg-card/50 lg:block",
+          "relative z-20 hidden min-h-0 shrink-0 border-r bg-card/50 lg:block",
           !navOpen && "w-0 overflow-hidden border-r-0",
         )}
       >
@@ -447,7 +451,9 @@ export default function LearnPage() {
       )}
 
       {/* 主内容 */}
-      <div className="flex min-w-0 flex-1 flex-col">
+      {/* min-h-0 必需：flex 子项默认 min-height:auto，会被长内容撑高，
+          导致整页一起长高、左栏的 h-[calc(100vh-56px)] 就跟着滚出视口。 */}
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         <div className="flex items-center justify-between gap-2 border-b px-4 py-2.5">
           <div className="flex min-w-0 items-center gap-2">
             <Sheet>
@@ -499,7 +505,7 @@ export default function LearnPage() {
         </div>
 
         {/* 组件流 */}
-        <ScrollArea viewportRef={viewportRef} className="flex-1">
+        <ScrollArea viewportRef={viewportRef} className="min-h-0 flex-1">
           <article className="mx-auto max-w-3xl space-y-6 px-4 py-6 sm:px-6">
             <header>
               <p className="text-xs font-medium uppercase tracking-wide text-primary">
@@ -551,7 +557,7 @@ export default function LearnPage() {
         </ScrollArea>
 
         {/* 底部导航 */}
-        <div className="flex items-center justify-between border-t px-4 py-3">
+        <div className="flex shrink-0 items-center justify-between border-t px-4 py-3">
           <Button
             variant="outline"
             size="sm"
@@ -689,11 +695,26 @@ function SectionBody({
     [answers],
   )
   const pct = total > 0 ? Math.min(100, Math.round((answered / total) * 100)) : 0
+  // 工具条是否已滚出视口：IntersectionObserver 观察顶部锚点。
+  // 滚出后在左下角浮出紧凑版，避免长章节里「已答 x/y」和「重做」按钮消失在几千字之外。
+  const [docked, setDocked] = useState(true)
+  const anchorRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const el = anchorRef.current
+    if (!el || total === 0) return
+    const io = new IntersectionObserver(
+      ([e]) => setDocked(e.isIntersecting),
+      // 视口下沿留 80px 容差：工具条完全滚出后才浮出，避免擦边反复横跳
+      { rootMargin: "-80px 0px 0px 0px", threshold: 0 },
+    )
+    io.observe(el)
+    return () => io.disconnect()
+  }, [total])
 
   return (
     <div className="space-y-6">
       {total > 0 && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-card px-4 py-3">
+        <div ref={anchorRef} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-card px-4 py-3">
           <div className="min-w-0 flex-1">
             <div className="mb-1.5 flex items-center justify-between gap-2 text-xs">
               <span className="text-muted-foreground">{progressText(answered, total)}</span>
@@ -722,6 +743,42 @@ function SectionBody({
               {resetLabel}
             </Button>
           )}
+        </div>
+      )}
+
+      {/* 滚出视口后的左下角悬浮版：fixed 脱离文档流，不与左侧大纲抢位（大纲在 z 更高层） */}
+      {total > 0 && !docked && (
+        <div
+          className="pointer-events-none fixed bottom-4 left-4 z-30"
+          // 内联偏移而非 Tailwind 任意值：自定义属性 var() 在任意值里不会被静态提取，
+          // 用内联 style 才能确保「让开左栏」一定生效（收窄/展开/拖拽都实时跟随）。
+          style={{ left: "calc(var(--learn-nav-w) + 16px)" }}
+        >
+          <div className="pointer-events-auto flex items-center gap-3 rounded-full border bg-card/95 px-4 py-2 shadow-lg backdrop-blur">
+            <span className="text-xs text-muted-foreground">{progressText(answered, total)}</span>
+            <div className="h-1.5 w-24 overflow-hidden rounded-full bg-muted">
+              <div
+                className={cn("h-full rounded-full transition-all", pct >= 100 ? "bg-emerald-500" : "bg-primary")}
+                style={{ width: `${pct}%` }}
+              />
+            </div>
+            <span className="text-xs font-medium tabular-nums">{pct}%</span>
+            {confirming ? (
+              <>
+                <Button size="sm" variant="destructive" onClick={handleReset}>
+                  {resetYes}
+                </Button>
+                <Button size="sm" variant="ghost" onClick={onCancelConfirm}>
+                  {resetNo}
+                </Button>
+              </>
+            ) : (
+              <Button size="sm" variant="outline" onClick={onAskConfirm}>
+                <RotateCcw className="size-4" />
+                {resetLabel}
+              </Button>
+            )}
+          </div>
         </div>
       )}
 
