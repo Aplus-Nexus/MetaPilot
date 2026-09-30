@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react"
-import { useNavigate, useParams, Link } from "react-router-dom"
+import { useNavigate, useParams, Link, useBlocker } from "react-router-dom"
 import {
   BookOpen,
   ChevronDown,
@@ -73,10 +73,54 @@ export default function EditPage() {
     }
   }, [cid])
 
+  // ---- 离开前确认：避免误触侧边栏/切库时无声离开编辑页 ----
+  // 改动是即时保存的（每次编辑都调了 API），但用户并不知道「已经存了」。
+  // 此前 dirty 仅渲染成一个 Badge，路由跳转/切库/关闭窗口全都直接放行，
+  // 加上浏览器返回键，误触后没有任何提示。
+  // useBlocker 返回 boolean（仅在 dirty 且跨路径时阻塞）
+  const blocker = useBlocker(
+    useCallback(
+      ({ currentLocation, nextLocation }) =>
+        dirty && currentLocation.pathname !== nextLocation.pathname,
+      [dirty],
+    ),
+  )
+
+  // 拦截生效 → 弹确认；确认后 proceed 放行
+  useEffect(() => {
+    if (blocker.state !== "blocked" || !dirty) return
+    void confirm({
+      title: t("core.edit.leaveTitle"),
+      description: t("core.edit.leaveDesc"),
+      confirmText: t("core.edit.leaveConfirm"),
+      cancelText: t("common.cancel"),
+    }).then((ok) => {
+      if (ok) {
+        setDirty(false)
+        blocker.proceed?.()
+      } else {
+        blocker.reset?.()
+      }
+    })
+    // 仅在状态首次进入 blocked 时触发一次
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [blocker.state])
+
   useEffect(() => {
     load()
     api.listFolderKinds().then(setKindMeta).catch(() => {})
   }, [load])
+
+  // 刷新/关闭标签页时提示（浏览器原生对话框）
+  useEffect(() => {
+    if (!dirty) return
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault()
+      e.returnValue = ""
+    }
+    window.addEventListener("beforeunload", onBeforeUnload)
+    return () => window.removeEventListener("beforeunload", onBeforeUnload)
+  }, [dirty])
 
   if (loadError || !col) {
     return <PageError message={loadError ?? undefined} onRetry={load} />
