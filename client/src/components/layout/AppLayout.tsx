@@ -7,6 +7,7 @@ import { cn } from "@/lib/utils"
 import { useT, useLangs, useI18nStore } from "@/i18n"
 import { useThemeStore } from "@/stores/theme"
 import { usePluginsStore, ensurePluginsLoaded } from "@/stores/plugins"
+import { useSettingsStore } from "@/stores/settings"
 import { allPluginNavItems, usePluginRuntimeFrontends } from "@/plugins/registry"
 import ThemeToggle from "@/components/layout/ThemeToggle"
 import CopyPageButton from "@/components/layout/CopyPageButton"
@@ -73,6 +74,15 @@ export default function AppLayout() {
     setMenuOpen(false)
   }, [location.pathname])
 
+  // 阅读字号偏好 → 同步到 <html> 的 CSS 变量，给 markdown-body 用。
+  // 用 CSS 变量而不是直接 fontSize：避免 React 在每次切换时重排整页，
+  // 也避免在用户没有「阅读中」时也让全局 16px 字体都变（settings 改动应该只影响正文）。
+  const readerFontSize = useSettingsStore((s) => s.readerFontSize)
+  useEffect(() => {
+    const px = `${readerFontSize}px`
+    document.documentElement.style.setProperty("--reader-font-size", px)
+  }, [readerFontSize])
+
   const pluginEnabled = (id: string) => {
     const p = plugins.find((x) => x.id === id)
     return p ? p.enabled : true // 未加载/未知插件默认视为启用
@@ -96,7 +106,7 @@ export default function AppLayout() {
 
   return (
     <div className="app-shell flex min-h-screen flex-col">
-      <header className="app-header sticky top-0 z-40 border-b bg-background/95 backdrop-blur">
+      <header data-reader-hide className="app-header sticky top-0 z-40 border-b bg-background/95 backdrop-blur">
         <div className="flex h-14 items-center gap-2 px-4 sm:gap-6 sm:px-6">
           {/* 窄屏：抽屉导航入口。置于品牌左侧，符合「汉堡在左」的移动端惯例 */}
           <Sheet open={menuOpen} onOpenChange={setMenuOpen}>

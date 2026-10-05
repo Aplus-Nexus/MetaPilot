@@ -227,8 +227,10 @@
    因此移动端覆盖也集中写在这里，用一条断点 media query 收口，
    避免与 Tailwind 工具类互相打架。 */
 .markdown-body {
+  /* 阅读字号默认 16（与 AppLayout 写入的 --reader-font-size 保持一致）。
+     用户可在阅读页工具条 A-/A+ 调节，落盘到 settings store，刷新仍生效。 */
+  font-size: var(--reader-font-size, 16px);
   line-height: 1.75;
-  font-size: 0.95rem;
   color: var(--foreground);
   word-break: break-word;
   overflow-wrap: anywhere;
@@ -376,8 +378,9 @@
    表格/长代码已在各自规则里开启横向滚动，这里只调字号。 */
 @media (max-width: 1023px) {
   .markdown-body {
-    line-height: 1.8;
-    font-size: 1rem;
+    /* 行高放宽到 1.85：移动端字号偏大（默认 16，用户偏好更高），
+       1.8 字面已不够呼吸，1.85 是 iOS Reading 与微信读书的常用值。 */
+    line-height: 1.85;
   }
   .markdown-body h1 {
     font-size: 1.5rem;
@@ -389,7 +392,7 @@
     font-size: 1.125rem;
   }
   .markdown-body pre {
-    font-size: 0.8125rem;
+    font-size: 0.875rem;
     padding: 0.75em 0.85em;
   }
   .markdown-body table {
@@ -415,4 +418,43 @@
 }
 [data-sonner-toast]:hover {
   opacity: 0.55;
+}
+
+
+/* =========================================================================
+   阅读页全屏模式（reader-mode）
+   -------------------------------------------------------------------------
+   由 LearnPage 进入 readerMode 时给 <html> 加 `.reader-mode` 类，
+   然后 CSS 把所有 chrome 一并隐藏：app header / sub-header / 底栏 / 问 AI 浮动按钮。
+   设计要点：
+   1. 不用 Tailwind 工具类名（h-[calc(...)] 这类会被 CSS 选择器转义破坏），
+      改用 data-reader-hide / data-reader-show / data-reader-container 属性，
+      在每个组件里就近标注，CSS 用简单属性选择器，零逃逸零脆弱。
+   2. 退出按钮不归此类：data-reader-show 是它唯一允许保留的元素。
+   3. 内容区顺势占满 100dvh：正文容器从 h-[calc(100dvh-app-header-h)]
+      改为 100dvh，腾出所有可用空间。
+   4. max-w 也放宽：手机上 max-w 不约束（视口本来就窄），但桌面上从 3xl → 5xl，
+      让正文占更宽。
+   ========================================================================= */
+html.reader-mode [data-reader-hide] {
+  display: none !important;
+}
+
+/* 全屏时正文容器撑满整个视口（盖住原 app-header-h 减去的高度） */
+html.reader-mode [data-reader-container] {
+  height: 100dvh !important;
+  height: 100vh; /* 老浏览器回退 */
+}
+
+/* 全屏时正文 padding 更紧凑，让首屏可见正文行数明显增加 */
+html.reader-mode article {
+  padding-top: max(env(safe-area-inset-top), 1rem) !important;
+  padding-bottom: max(env(safe-area-inset-bottom), 1.5rem) !important;
+}
+
+/* 退出按钮是 reader-mode 下唯一保留的 chrome；给它加点阴影与品牌强调色 */
+html.reader-mode [data-reader-show] {
+  background: hsl(var(--background));
+  border-color: hsl(var(--primary));
+  color: hsl(var(--primary));
 }

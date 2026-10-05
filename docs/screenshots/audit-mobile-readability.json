@@ -1,0 +1,118 @@
+{
+  "mobile-library": {
+    "url": "/",
+    "viewport": {
+      "w": 390,
+      "h": 844
+    },
+    "scrollWidth": 390,
+    "clientWidth": 390,
+    "horizontalOverflow": false,
+    "article": {
+      "top": 57,
+      "bottom": 5391,
+      "left": 0,
+      "right": 390,
+      "width": 390,
+      "height": 5334,
+      "visibleHeight": 787,
+      "visibleRatio": 0.9324644549763034
+    },
+    "fontSize": {
+      "min": 12,
+      "avg": 16.666666666666668,
+      "max": 24,
+      "samples": 12
+    },
+    "maxLinePx": 358,
+    "textLength": 772,
+    "occluder": null
+  },
+  "mobile-learn": {
+    "url": "/learn/fe164569dbc0/8314736912a5",
+    "viewport": {
+      "w": 390,
+      "h": 844
+    },
+    "scrollWidth": 390,
+    "clientWidth": 390,
+    "horizontalOverflow": false,
+    "article": {
+      "top": 97,
+      "bottom": 12159,
+      "left": 0,
+      "right": 390,
+      "width": 390,
+      "height": 12062,
+      "visibleHeight": 747,
+      "visibleRatio": 0.8850710900473934
+    },
+    "fontSize": {
+      "min": 12,
+      "avg": 16.057142857142857,
+      "max": 20,
+      "samples": 70
+    },
+    "maxLinePx": 366,
+    "textLength": 7302,
+    "occluder": null
+  },
+  "desktop-library": {
+    "url": "/",
+    "viewport": {
+      "w": 1440,
+      "h": 900
+    },
+    "scrollWidth": 1440,
+    "clientWidth": 1440,
+    "horizontalOverflow": false,
+    "article": {
+      "top": 57,
+      "bottom": 1719,
+      "left": 0,
+      "right": 1440,
+      "width": 1440,
+      "height": 1662,
+      "visibleHeight": 843,
+      "visibleRatio": 0.9366666666666666
+    },
+    "fontSize": {
+      "min": 12,
+      "avg": 16.666666666666668,
+      "max": 24,
+      "samples": 12
+    },
+    "maxLinePx": 360,
+    "textLength": 772,
+    "occluder": null
+  },
+  "desktop-learn": {
+    "url": "/learn/fe164569dbc0/8314736912a5",
+    "viewport": {
+      "w": 1440,
+      "h": 900
+    },
+    "scrollWidth": 1440,
+    "clientWidth": 1440,
+    "horizontalOverflow": false,
+    "article": {
+      "top": 110,
+      "bottom": 7165,
+      "left": 480,
+      "right": 1248,
+      "width": 768,
+      "height": 7055,
+      "visibleHeight": 790,
+      "visibleRatio": 0.8777777777777778
+    },
+    "fontSize": {
+      "min": 12,
+      "avg": 16.10857142857143,
+      "max": 24,
+      "samples": 70
+    },
+    "maxLinePx": 720,
+    "textLength": 7302,
+    "occluder": null
+  }
+}

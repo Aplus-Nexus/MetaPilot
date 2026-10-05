@@ -52,7 +52,10 @@ export function AskAiPanel() {
   return (
     // 窄屏：贴左下会压住阅读页底部导航（上一/下一小节）与正文，
     // 故抬高到导航之上并留出底部手势条；≥lg 保持原左下角悬浮位。
-    <div className="safe-bottom fixed bottom-20 left-3 z-40 flex flex-col items-start gap-2 lg:bottom-4 lg:left-4">
+    //
+    // data-reader-hide：阅读页进入全屏时会被 .reader-mode CSS 规则隐藏，
+    // 比用 React 状态联动更不易漏（在 readerMode=true 时它本来就不该出现）。
+    <div data-reader-hide className="safe-bottom fixed bottom-20 left-3 z-40 flex flex-col items-start gap-2 lg:bottom-4 lg:left-4">
       {open && (
         <div className="flex h-[min(520px,60vh)] w-[min(400px,calc(100vw-1.5rem))] flex-col overflow-hidden rounded-lg border bg-card shadow-2xl">
           {/* 标题栏 + 清空上下文 */}

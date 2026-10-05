@@ -13,6 +13,8 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   RotateCcw,
+  ZoomIn,
+  ZoomOut,
 } from "lucide-react"
 import { toast } from "@/lib/toast"
 
@@ -21,7 +23,7 @@ import { api, type Folder, type Progress, type Section } from "@/lib/api"
 import { cn } from "@/lib/utils"
 import { resolveRefTarget } from "@/lib/tree"
 import { usePluginEnabled } from "@/stores/plugins"
-import { useSettingsStore } from "@/stores/settings"
+import { useSettingsStore, READER_FONT_SIZE_OPTIONS } from "@/stores/settings"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -86,6 +88,16 @@ export default function LearnPage() {
   useEffect(() => {
     setReaderMode(false)
   }, [sid])
+  // 全屏阅读的本质：
+  // 把 <html> 标上 reader-mode，index.css 里 .reader-mode 全局隐藏所有 chrome
+  // （app header / sub-header / 底栏 / AskAi 浮动按钮）—— 这样跨组件协同
+  // 不需要把它们接到状态里，比「逐一传 prop」更不易漏。
+  useEffect(() => {
+    const root = document.documentElement
+    if (readerMode) root.classList.add("reader-mode")
+    else root.classList.remove("reader-mode")
+    return () => { root.classList.remove("reader-mode") }
+  }, [readerMode])
   /** 接收 SectionBody 上报的答题进度。用 useCallback 固定引用，
    *  否则每次 setState 都会让下游 effect 再跑一遍，形成无意义循环。 */
   const handleQuizProgress = useCallback(
@@ -412,8 +424,9 @@ export default function LearnPage() {
 
   return (
     <div
-      // dvh：移动浏览器地址栏收放时 100vh 会算错可用高度，导致底部导航被顶出屏幕；
-      // supports 回退保证老浏览器仍能用 100vh。--app-header-h 见 index.css。
+      // data-reader-container：全屏时这条 div 自己撑到 100dvh，
+      // 免得各子元素按 flex 计算高度时还要把藏掉的 chrome 高度扣回去。
+      data-reader-container
       className="flex h-[calc(100vh-var(--app-header-h))] supports-[height:100dvh]:h-[calc(100dvh-var(--app-header-h))]"
       // 把大纲宽度暴露为 CSS 变量：悬浮工具条据此让开左栏，避免遮挡目录
       style={{ "--learn-nav-w": navOpen ? `${navWidth}px` : "0px" } as React.CSSProperties}
@@ -513,8 +526,13 @@ export default function LearnPage() {
       {/* min-h-0 必需：flex 子项默认 min-height:auto，会被长内容撑高，
           导致整页一起长高、左栏的 h-[calc(100vh-56px)] 就跟着滚出视口。 */}
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-        <div className="flex items-center justify-between gap-2 border-b px-3 py-2 sm:px-4 sm:py-2.5">
-          <div className="flex min-w-0 items-center gap-1 sm:gap-2">
+        {/* 顶部 sub-header
+            窄屏紧凑：py-1 + h-10 行高 → 约 40px 总高；按钮 ≥44px（撑出 hit area）。
+            这是「看不到正文」投诉里最大的一块隐性开销：sub-header 越矮，
+            首屏可见正文越多。
+            data-reader-hide：readerMode 时整条隐藏。*/}
+        <div data-reader-hide className="flex h-10 items-center justify-between gap-1 border-b px-2 sm:h-auto sm:gap-2 sm:px-4 sm:py-2.5">
+          <div className="flex min-w-0 items-center gap-0.5 sm:gap-2">
             {/* 窄屏大纲抽屉：< lg 才显示；全屏阅读时隐藏（正文需要全宽无干扰） */}
             <Sheet open={outlineOpen} onOpenChange={setOutlineOpen}>
               <SheetTrigger asChild>
@@ -557,26 +575,47 @@ export default function LearnPage() {
                 />
               </SheetContent>
             </Sheet>
+            {/* 窄屏只显示返回图标（章节名面包屑在窄屏太挤，且学习者多
+                用抽屉/底部「上一/下一」在章节间跳，回去到本文件夹用抽屉即可）。 */}
             <Link
               to={isCourse ? `/course/${cid}` : "/"}
-              className="flex min-w-0 items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
+              className="flex size-11 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-accent/60 hover:text-foreground sm:hidden"
+              title={t("core.learn.backToCourse")}
+            >
+              <ChevronLeft className="size-5" />
+              <span className="sr-only">{t("core.learn.backToCourse")}</span>
+            </Link>
+            {/* 宽屏：返回 + 章节名（提供上下文） */}
+            <Link
+              to={isCourse ? `/course/${cid}` : "/"}
+              className="hidden min-w-0 items-center gap-1 text-sm text-muted-foreground hover:text-foreground sm:flex"
             >
               <ChevronLeft className="size-4 shrink-0" />
               <span className="truncate">{current.doc.name}</span>
             </Link>
           </div>
+
+          {/* 右侧：阅读工具（窄屏显示「A- / A+ / 全屏」三键；≥sm 仍走原来的「标记学完」）。
+              把 readerMode 提到 sub-header 而非藏在抽屉里——
+              「看不到正文穷」最直接的修复就是一键进入全屏阅读。 */}
+          <ReaderToolbar
+            className="sm:hidden"
+            readerMode={readerMode}
+            onToggleReader={() => setReaderMode((v) => !v)}
+          />
+
           {canTrack ? (
             <Button
               variant={isCompleted ? "outline" : "default"}
               size="sm"
               onClick={toggleDone}
-              className="h-11 shrink-0 gap-1.5 sm:h-8"
+              className="hidden h-11 shrink-0 gap-1.5 sm:inline-flex sm:h-8"
             >
               {isCompleted ? <CheckCircle2 className="size-4" /> : <Circle className="size-4" />}
               {isCompleted ? t("core.learn.completed") : t("core.learn.markComplete")}
             </Button>
           ) : (
-            <Badge variant="secondary" className="shrink-0">
+            <Badge variant="secondary" className="hidden shrink-0 sm:inline-flex">
               {t("core.learn.readingMode")}
             </Badge>
           )}
@@ -584,10 +623,14 @@ export default function LearnPage() {
 
         {/* 组件流 */}
         <ScrollArea viewportRef={viewportRef} className="min-h-0 flex-1">
-          {/* 全屏阅读时放宽正文宽度（3xl -> 5xl），仍保留行宽上限以保证可读性 */}
+          {/* 全屏阅读时放宽正文宽度（3xl -> 5xl），仍保留行宽上限以保证可读性
+              窄屏 padding：左右各 3 (12px) 而非 4 (16px)——
+              390 视口下每边省 4px = 全文共宽 8px，正文实际变宽；
+              同时让 markdown-body 自身的 p-4/p-5 撑出舒适的「内文呼吸」，
+              不会让文字贴到屏幕边缘。 */}
           <article
             className={cn(
-              "mx-auto space-y-5 px-4 py-5 sm:space-y-6 sm:px-6 sm:py-6",
+              "mx-auto space-y-5 px-3 py-4 sm:space-y-6 sm:px-6 sm:py-6",
               readerMode ? "max-w-5xl" : "max-w-3xl",
             )}
           >
@@ -643,8 +686,10 @@ export default function LearnPage() {
           </article>
         </ScrollArea>
 
-        {/* 底部导航（safe-bottom 给手势条留白；窄屏按钮 ≥44px 触达） */}
-        <div className="safe-bottom flex shrink-0 items-center justify-between gap-2 border-t px-3 py-2 sm:px-4 sm:py-3">
+        {/* 底部导航（safe-bottom 给手势条留白；窄屏按钮 ≥44px 触达）
+            同样压低行高：h-12 (48px) 含 py 安全条，窄屏省 12px；按钮仍 44px。
+            data-reader-hide：readerMode 时整条隐藏。 */}
+        <div data-reader-hide className="safe-bottom flex h-12 shrink-0 items-center justify-between gap-2 border-t px-3 py-1 sm:px-4 sm:py-3">
           <Button
             variant="outline"
             size="sm"
@@ -677,13 +722,15 @@ export default function LearnPage() {
         </div>
       </div>
 
-      {/* 全屏阅读：左栏已隐藏，退出入口固定在右上角（不依赖左栏，避免无处可退） */}
+      {/* 全屏阅读：左栏已隐藏，退出入口固定在右上角（不依赖左栏，避免无处可退）
+          data-reader-show：这是 readerMode 下唯一保留的 chrome，让用户永远能退出。 */}
       {readerMode && (
         <Button
           size="sm"
           variant="outline"
+          data-reader-show
           onClick={() => setReaderMode(false)}
-          className="fixed right-3 top-[calc(var(--app-header-h)+0.5rem)] z-50 shadow-md sm:right-6 sm:top-16"
+          className="fixed right-3 top-[calc(env(safe-area-inset-top)+0.5rem)] z-50 shadow-md sm:right-6 sm:top-6"
           title={t("core.learn.exitReader")}
         >
           <Minimize2 className="size-4" />
@@ -783,6 +830,65 @@ function OutlineFooter({
           </div>
         </div>
       )}
+    </div>
+  )
+}
+
+/**
+ * 阅读工具条：A- / A+ 调字号 + 全屏阅读切换。
+ *
+ * 位置：在窄屏 sub-header 内与返回按钮并排；是「正文看不清」时的第一响应入口。
+ * 宽屏（≥sm）不渲染 —— 那时右侧已经有「标记学完」按钮，再加工具条会挤。
+ */
+function ReaderToolbar({
+  className,
+  readerMode,
+  onToggleReader,
+}: {
+  className?: string
+  readerMode: boolean
+  onToggleReader: () => void
+}) {
+  const t = useT()
+  const readerFontSize = useSettingsStore((s) => s.readerFontSize)
+  const setReaderFontSize = useSettingsStore((s) => s.setReaderFontSize)
+  const i = READER_FONT_SIZE_OPTIONS.indexOf(readerFontSize)
+  const canShrink = i > 0
+  const canGrow = i >= 0 && i < READER_FONT_SIZE_OPTIONS.length - 1
+  return (
+    <div className={cn("flex shrink-0 items-center gap-0.5", className)}>
+      <Button
+        variant="ghost"
+        size="icon"
+        className="size-11 shrink-0"
+        onClick={() => canShrink && setReaderFontSize(READER_FONT_SIZE_OPTIONS[i - 1])}
+        disabled={!canShrink}
+        title={t("core.learn.fontSmaller")}
+        aria-label={t("core.learn.fontSmaller")}
+      >
+        <ZoomOut className="size-5" />
+      </Button>
+      <Button
+        variant="ghost"
+        size="icon"
+        className="size-11 shrink-0"
+        onClick={() => canGrow && setReaderFontSize(READER_FONT_SIZE_OPTIONS[i + 1])}
+        disabled={!canGrow}
+        title={t("core.learn.fontLarger")}
+        aria-label={t("core.learn.fontLarger")}
+      >
+        <ZoomIn className="size-5" />
+      </Button>
+      <Button
+        variant="ghost"
+        size="icon"
+        className="size-11 shrink-0"
+        onClick={onToggleReader}
+        title={readerMode ? t("core.learn.exitReader") : t("core.learn.readerMode")}
+        aria-label={readerMode ? t("core.learn.exitReader") : t("core.learn.readerMode")}
+      >
+        {readerMode ? <Minimize2 className="size-5" /> : <Maximize2 className="size-5" />}
+      </Button>
     </div>
   )
 }
