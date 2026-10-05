@@ -1,0 +1,180 @@
+{
+  "loginPagePasswordInput": {
+    "found": true,
+    "type": "password",
+    "name": "password",
+    "id": "password",
+    "rect": [
+      35,
+      419,
+      355,
+      465
+    ],
+    "visible": true
+  },
+  "afterLoginAppShell": {
+    "shellFound": true,
+    "headerBtnCount": 5,
+    "hamburger": {
+      "title": "打开菜单",
+      "ariaLabel": null,
+      "w": 44,
+      "h": 44,
+      "is44": true
+    },
+    "libCardCount": 3,
+    "navLinkCount": 7,
+    "title": "MetaPilot",
+    "h1": "库"
+  },
+  "cacheHeaders": {
+    "indexHtml": {
+      "status": 200,
+      "cacheControl": "no-cache",
+      "etag": "\"373db9f84ac8d96e7240ed2da4197cf2\"",
+      "contentType": "text/html; charset=utf-8",
+      "hasAppRoot": true
+    },
+    "scripts": [
+      {
+        "url": "assets/index-C5Qt2CYu.js",
+        "status": 200,
+        "cacheControl": "public, max-age=604800, immutable",
+        "etag": "W/\"936eb9ac260d9339ece408cff4babbf6\"",
+        "contentType": "text/javascript; charset=utf-8"
+      }
+    ],
+    "styles": [
+      {
+        "url": "assets/index-Cqgyuem3.css",
+        "status": 200,
+        "cacheControl": "public, max-age=604800, immutable",
+        "etag": "W/\"a2196c3671543f364889a599aa245a15\"",
+        "contentType": "text/css; charset=utf-8"
+      }
+    ]
+  },
+  "cache304": {
+    "r1": {
+      "status": 200,
+      "etag": "W/\"b524d8379169f2ed246e9822e29b0058\"",
+      "bodyLen": 3944,
+      "contentLength": null
+    },
+    "r2": {
+      "status": 304,
+      "bodyLen": 0,
+      "hasEtag": true,
+      "cacheControl": "no-cache"
+    },
+    "is304": true
+  },
+  "mobileLibraryOverflow": {
+    "innerWidth": 390,
+    "innerHeight": 844,
+    "docScrollWidth": 390,
+    "docClientWidth": 390,
+    "bodyScrollWidth": 390,
+    "bodyClientWidth": 390,
+    "bodyEqualScroll": true,
+    "bodyHorizontalOverflow": false,
+    "htmlOverflowX": "visible",
+    "bodyOverflowX": "visible"
+  },
+  "mobileLearnOverflow": {
+    "innerWidth": 390,
+    "innerHeight": 844,
+    "docScrollWidth": 390,
+    "docClientWidth": 390,
+    "bodyScrollWidth": 390,
+    "bodyClientWidth": 390,
+    "bodyEqualScroll": true,
+    "bodyHorizontalOverflow": false,
+    "htmlOverflowX": "visible",
+    "bodyOverflowX": "visible"
+  },
+  "desktopLibraryOverflow": {
+    "innerWidth": 1440,
+    "innerHeight": 900,
+    "docScrollWidth": 1440,
+    "docClientWidth": 1440,
+    "bodyScrollWidth": 1440,
+    "bodyClientWidth": 1440,
+    "bodyEqualScroll": true,
+    "bodyHorizontalOverflow": false,
+    "htmlOverflowX": "visible",
+    "bodyOverflowX": "visible"
+  },
+  "drawerProbe": {
+    "drawer": {
+      "left": 0,
+      "right": 320,
+      "w": 320,
+      "h": 844,
+      "visibility": "visible",
+      "transform": "none"
+    },
+    "itemCount": 10,
+    "items": [
+      {
+        "text": "我的库",
+        "w": 295,
+        "h": 44
+      },
+      {
+        "text": "使用教程",
+        "w": 295,
+        "h": 44
+      },
+      {
+        "text": "统计",
+        "w": 295,
+        "h": 44
+      },
+      {
+        "text": "AI 洞察",
+        "w": 295,
+        "h": 44
+      },
+      {
+        "text": "插件",
+        "w": 295,
+        "h": 44
+      },
+      {
+        "text": "设置",
+        "w": 295,
+        "h": 44
+      },
+      {
+        "text": "简体中文",
+        "w": 295,
+        "h": 44
+      },
+      {
+        "text": "繁體中文",
+        "w": 295,
+        "h": 44
+      },
+      {
+        "text": "English",
+        "w": 295,
+        "h": 44
+      },
+      {
+        "text": "",
+        "w": 44,
+        "h": 44
+      }
+    ]
+  },
+  "learnRoute": {
+    "libId": "0a6d4d857427",
+    "libName": "专业核心课",
+    "courseId": "befb98a067f3",
+    "courseName": "数字图像处理",
+    "sectionId": "d3b70d654dd8",
+    "route": "/learn/befb98a067f3/d3b70d654dd8"
+  },
+  "findings": []
+}
