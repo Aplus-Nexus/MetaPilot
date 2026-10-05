@@ -1,0 +1,358 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<!--
+  viewport 里禁用最大缩放会伤害无障碍（用户放大不了页面）。
+  这里不写 user-scalable=no，而是靠下面的 font-size:16px 规避 iOS 自动放大：
+  iOS Safari 只在输入框字号 < 16px 时聚焦自动放大。
+-->
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="same-origin">
+<title>MetaPilot · 请输入访问密码</title>
+<style>
+  /* ---------- 全部样式内联，不引任何外部资源（离线/内网也能用，且不会被劫持注入） ---------- */
+  *, *::before, *::after { box-sizing: border-box; }
+
+  :root {
+    --bg:        #0f1115;
+    --card:      #171a21;
+    --card-brd:  #262b36;
+    --fg:        #e8eaf0;
+    --fg-dim:    #9aa3b2;
+    --accent:    #4f7cff;
+    --accent-hi: #6b90ff;
+    --danger:    #ff6b6b;
+    --ok:        #3ecf8e;
+    --radius:    14px;
+  }
+
+  html, body { height: 100%; }
+
+  body {
+    margin: 0;
+    /* 顶部一点冷色光晕，避免纯黑显得廉价 */
+    background:
+      radial-gradient(1100px 520px at 50% -10%, #1c2333 0%, var(--bg) 60%) no-repeat,
+      var(--bg);
+    color: var(--fg);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+                 "Hiragino Sans GB", "Microsoft YaHei", "Source Han Sans SC",
+                 "Noto Sans CJK SC", sans-serif;
+    -webkit-font-smoothing: antialiased;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    /* 刘海屏 / 底部手势条安全区 */
+    padding: 24px 18px calc(24px + env(safe-area-inset-bottom));
+    line-height: 1.6;
+  }
+
+  .card {
+    width: 100%;
+    max-width: 380px;
+    background: var(--card);
+    border: 1px solid var(--card-brd);
+    border-radius: var(--radius);
+    padding: 34px 28px 28px;
+    box-shadow: 0 18px 48px rgba(0, 0, 0, .45);
+  }
+
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    margin-bottom: 20px;
+  }
+  .logo {
+    width: 38px; height: 38px;
+    border-radius: 10px;
+    flex: 0 0 auto;
+    background: linear-gradient(140deg, var(--accent) 0%, #8a5cff 100%);
+    display: grid; place-items: center;
+    font-weight: 700; font-size: 17px; color: #fff;
+    letter-spacing: .5px;
+  }
+  .brand-name { font-size: 17px; font-weight: 650; letter-spacing: .2px; }
+  .brand-sub  { font-size: 12.5px; color: var(--fg-dim); }
+
+  h1 {
+    font-size: 20px;
+    font-weight: 650;
+    margin: 0 0 6px;
+    letter-spacing: .2px;
+  }
+  .lead {
+    font-size: 13.5px;
+    color: var(--fg-dim);
+    margin: 0 0 22px;
+  }
+
+  label {
+    display: block;
+    font-size: 13px;
+    color: var(--fg-dim);
+    margin-bottom: 7px;
+  }
+
+  /* font-size 必须 >= 16px，否则 iOS Safari 聚焦时会自动放大页面 */
+  input[type="password"] {
+    width: 100%;
+    font-size: 16px;
+    padding: 13px 14px;
+    color: var(--fg);
+    background: #10131a;
+    border: 1px solid var(--card-brd);
+    border-radius: 10px;
+    outline: none;
+    transition: border-color .15s, box-shadow .15s;
+    /* 关掉 iOS Safari 的默认内阴影与圆角 */
+    -webkit-appearance: none;
+    appearance: none;
+  }
+  input[type="password"]::placeholder { color: #5d6675; }
+  input[type="password"]:focus {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px rgba(79, 124, 255, .18);
+  }
+
+  button {
+    width: 100%;
+    margin-top: 16px;
+    font-size: 16px;
+    font-weight: 600;
+    padding: 13px 14px;
+    color: #fff;
+    background: var(--accent);
+    border: none;
+    border-radius: 10px;
+    cursor: pointer;
+    transition: background .15s, opacity .15s;
+    -webkit-appearance: none;
+    appearance: none;
+  }
+  button:hover:not(:disabled)  { background: var(--accent-hi); }
+  button:disabled              { opacity: .6; cursor: not-allowed; }
+
+  /* 错误/成功提示区。用 aria-live 让读屏软件也能播报。 */
+  .msg {
+    margin-top: 14px;
+    font-size: 13.5px;
+    min-height: 20px;
+    text-align: center;
+    word-break: break-all;
+  }
+  .msg.error { color: var(--danger); }
+  .msg.ok    { color: var(--ok); }
+
+  .foot {
+    margin-top: 22px;
+    padding-top: 16px;
+    border-top: 1px solid var(--card-brd);
+    font-size: 12px;
+    color: #6b7484;
+    text-align: center;
+  }
+
+  /* ---------- 移动端适配 ----------
+     小屏下缩小留白与字号，键盘弹起时也不会把按钮顶出可视区。 */
+  @media (max-width: 420px) {
+    .card { padding: 26px 20px 22px; border-radius: 12px; }
+    h1    { font-size: 18px; }
+    body  { padding: 18px 14px calc(18px + env(safe-area-inset-bottom)); }
+  }
+  @media (max-height: 480px) {
+    body { align-items: flex-start; }   /* 横屏时从顶部排，别居中导致输入框被裁 */
+  }
+  @media (prefers-reduced-motion: reduce) {
+    * { transition: none !important; }
+  }
+</style>
+</head>
+<body>
+
+<main class="card">
+  <div class="brand">
+    <div class="logo" aria-hidden="true">MP</div>
+    <div>
+      <div class="brand-name">MetaPilot</div>
+      <div class="brand-sub">私有部署 · 课程与知识库</div>
+    </div>
+  </div>
+
+  <h1>请输入访问密码</h1>
+  <p class="lead">本页面受口令保护。输入密码后即可访问你原先想打开的页面。</p>
+
+  <form id="form" novalidate>
+    <label for="password">访问密码</label>
+    <!--
+      type="password"：浏览器与操作系统均按敏感字段处理（不落历史、不被朗读）。
+      autocomplete="current-password"：允许密码管理器提示，但不会把密码写进 URL。
+      name 字段名与后端约定保持一致（后端用 form/JSON 均可，见 fetch 里的 JSON body）。
+    -->
+    <input
+      id="password"
+      name="password"
+      type="password"
+      autocomplete="current-password"
+      placeholder="请输入密码"
+      spellcheck="false"
+      autocapitalize="off"
+      autocorrect="off"
+      inputmode="text"
+      required
+      autofocus>
+
+    <button id="submit" type="submit">进入</button>
+  </form>
+
+  <div class="msg" id="msg" role="status" aria-live="polite"></div>
+
+  <div class="foot">MetaPilot · Access protected</div>
+</main>
+
+<script>
+(function () {
+  "use strict";
+
+  var form    = document.getElementById("form");
+  var input   = document.getElementById("password");
+  var button  = document.getElementById("submit");
+  var msg     = document.getElementById("msg");
+
+  // ---------------------------------------------------------------------
+  // CSRF：双重提交 Cookie（Double-Submit Cookie），**完全在浏览器与 Nginx 之间完成**
+  //
+  // 做法：
+  //   1. 本页加载时用 crypto.getRandomValues 生成一个 32 字节随机十六进制 token；
+  //   2. 把它写进一个**非 HttpOnly** 的 Cookie  mp_csrf（SameSite=Strict）；
+  //   3. 提交登录时，把同一个 token 放进 X-CSRF-Token 请求头；
+  //   4. Nginx 用正则反向引用比对「Cookie 里的值」与「请求头里的值」是否完全一致
+  //      （见 mp.yunchengai.site.conf 的 $mp_csrf_bad），不一致直接 403。
+  //
+  // 为什么这样安全：
+  //   攻击者的页面在别的源上 —— 读不到本站的 Cookie（凑不出请求头的值），
+  //   也写不进本站的 Cookie（跨站写 Cookie 被浏览器拒绝）。
+  //   两头都拿不到 token，就伪造不出一个能通过比对的请求。
+  //   Nginx 另有一道独立的 Origin 白名单做双保险。
+  //
+  // 为什么这套方案适合「静态 HTML 登录页」：
+  //   token 是**运行时**生成的，HTML 文件本身不含任何密钥或会话，
+  //   所以这份 HTML 可以直接丢在磁盘上由 Nginx 静态返回 ——
+  //   不需要模板引擎、不需要 Nginx sub_filter 注入，
+  //   也就没有「把敏感值写进可缓存的 HTML」这类风险。
+  //   （备选方案是让后端提供 /api/auth/csrf 下发 token。当前后端未提供该端点，
+  //     会话侧已用 SameSite=lax + 签名的 mp_session Cookie 防 CSRF，
+  //     登录动作的 CSRF 防护因此落在 Nginx 侧，见上文。）
+  // ---------------------------------------------------------------------
+  function randomHexToken() {
+    var buf = new Uint8Array(32);
+    (window.crypto || window.msCrypto).getRandomValues(buf);
+    var s = "";
+    for (var i = 0; i < buf.length; i++) {
+      s += ("0" + buf[i].toString(16)).slice(-2);
+    }
+    return s;   // 纯十六进制，不含 ':'，与 Nginx 的正则分隔符无歧义
+  }
+
+  var csrfToken = randomHexToken();
+
+  // 写入 mp_csrf Cookie。
+  //   SameSite=Strict：跨站请求根本不携带它，等于再加一层。
+  //   Secure        ：只走 HTTPS。
+  //   非 HttpOnly   ：页面 JS 需要读它来填请求头（服务端仍靠请求头比对，不依赖脚本读）。
+  document.cookie = "mp_csrf=" + csrfToken +
+                    "; Path=/; SameSite=Strict; Secure; Max-Age=3600";
+
+  function setMsg(text, kind) {
+    msg.textContent = text;          // 只写提示文案，绝不回显密码
+    msg.className = "msg" + (kind ? " " + kind : "");
+  }
+
+  function setBusy(busy, label) {
+    button.disabled = busy;
+    button.textContent = label;
+  }
+
+  form.addEventListener("submit", function (ev) {
+    ev.preventDefault();
+
+    var password = input.value;
+    if (!password) {
+      setMsg("请输入访问密码", "error");
+      input.focus();
+      return;
+    }
+
+    setBusy(true, "验证中…");
+    setMsg("", "");
+
+    // 密码只出现在 **POST 请求体**里：
+    //   - 不进 URL → 不进浏览器历史、不进 Nginx access_log、不进 Referer
+    //   - 传输在 HTTPS 之上
+    //   - 页面任何地方都不显示它
+    fetch("/api/auth/login", {
+      method: "POST",
+      credentials: "same-origin",   // 带上 mp_csrf Cookie 供 Nginx 比对
+      cache: "no-store",
+      headers: {
+        "Content-Type": "application/json",
+        "Accept": "application/json",
+        "X-CSRF-Token": csrfToken
+      },
+      body: JSON.stringify({ password: password })
+    })
+      .then(function (r) {
+        return r.json().catch(function () { return {}; })
+                 .then(function (data) { return { ok: r.ok, status: r.status, data: data }; });
+      })
+      .then(function (res) {
+        if (res.ok) {
+          // 立刻清空输入框：密码不再留在 DOM 里
+          // （页面快照、扩展脚本、误开的开发者工具都读不到）
+          input.value = "";
+          setMsg("验证通过，正在进入…", "ok");
+          setBusy(true, "正在进入…");
+
+          // 关键：地址栏此刻仍是用户**最初想访问的那个 URL**
+          //（Nginx 用 error_page 内部重定向到登录页，浏览器地址栏不变），
+          // 所以直接 reload 就能回到原页面，
+          // 无需携带任何目标地址参数，也就不存在开放重定向的问题。
+          window.location.reload();
+          return;
+        }
+
+        // 400：后端根本没启用访问密码（.env 里 METAPILOT_SITE_PASSWORD 为空），
+        // 此时无需登录，刷新即可进入。
+        if (res.status === 400) {
+          setMsg("本站未启用访问密码，正在进入…", "ok");
+          setBusy(true, "正在进入…");
+          window.location.reload();
+          return;
+        }
+
+        // 429：后端按 IP 限流（10 次失败锁定 15 分钟）
+        if (res.status === 429) {
+          setMsg(res.data && res.data.detail ? String(res.data.detail) : "登录尝试过于频繁，请稍后再试", "error");
+        } else {
+          // 403：Nginx 的 CSRF 校验拦下（Origin 或 token 不匹配）
+          // 401：后端判定口令不正确
+          setMsg(res.data && res.data.detail ? String(res.data.detail) : "访问密码不正确", "error");
+        }
+        input.select();
+        input.focus();
+        setBusy(false, "进入");
+      })
+      .catch(function () {
+        setMsg("网络异常，请检查连接后重试", "error");
+        setBusy(false, "进入");
+      });
+  });
+
+  input.focus();
+})();
+</script>
+
+</body>
+</html>

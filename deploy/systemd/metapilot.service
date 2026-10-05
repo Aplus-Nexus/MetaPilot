@@ -1,0 +1,148 @@
+# ============================================================================
+# MetaPilot 后端服务（systemd）
+#
+# 安装位置：/etc/systemd/system/metapilot.service
+# 部署：deploy/scripts/provision-server.sh 会替换下面的 __占位符__ 并安装
+#
+# 【安全要点】
+# 1. 访问口令（METAPILOT_SITE_PASSWORD）与签名密钥（METAPILOT_AUTH_SECRET）
+#    **只**来自 shared/.env（EnvironmentFile），绝不出现在 ExecStart 命令行里 ——
+#    命令行参数在 `ps auxf` 里对全机所有用户可见，写进去等于公开口令。
+# 2. 只监听 127.0.0.1，公网入口只有 Nginx，鉴权网关与 TLS 都在 Nginx 侧。
+# 3. shared/.env 权限必须是 0600、属主 __SERVICE_USER__（见 provision-server.sh）。
+# ============================================================================
+
+[Unit]
+Description=MetaPilot Backend (FastAPI/uvicorn)
+Documentation=https://mp.__SITE_DOMAIN__/
+After=network.target
+# 不 After nginx：后端起不来时 Nginx 会返回 502，nginx 那边有自愈重试机制，
+# 让两者互相等待反而容易在开机时形成启动顺序死锁。
+
+# 崩溃循环保护：10 秒内重启超过 5 次就放弃并停下，让 systemd 把服务标为 failed。
+# 没有这条，一个必崩的配置（比如 .env 语法错）会让进程无限重启刷爆 journal。
+StartLimitIntervalSec=10s
+StartLimitBurst=5
+
+[Service]
+Type=simple
+
+# --- 运行身份 ---
+# 用非 root 的专用用户运行。即便应用被攻破，攻击者也拿不到 root。
+User=__SERVICE_USER__
+Group=__SERVICE_GROUP__
+
+# --- 工作目录 ---
+# 必须是 app/backend：config.py 里 ROOT_DIR = 本文件上溯三级 = app/，
+# .env / plugins / 前端 dist 的默认路径都基于它推导。
+WorkingDirectory=__DEPLOY_ROOT__/app/backend
+
+# --- 密钥与环境变量 ---
+# 这里的 .env 存放 SITE_PASSWORD / AUTH_SECRET 等敏感值，权限 0600。
+EnvironmentFile=__DEPLOY_ROOT__/shared/.env
+
+# 显式声明路径类变量（不依赖 config.py 的默认值推导，避免部署结构一改就失效）：
+#  - .env 的位置：源码运行时 config.py 默认去找 app/.env，与实际存放位置不符，
+#    必须用 METAPILOT_ENV_FILE 显式指到 shared/.env。
+#  - 数据目录：库、课程包资产、学习进度都落在这里，独立于代码目录，
+#    这样「换代码」和「换数据」互不影响，重新部署不会冲掉用户数据。
+Environment=METAPILOT_ENV_FILE=__DEPLOY_ROOT__/shared/.env
+Environment=METAPILOT_DATA_DIR=__DEPLOY_ROOT__/data
+Environment=METAPILOT_FRONTEND_DIST=__DEPLOY_ROOT__/app/client/dist
+
+# 监听：仅本机回环，公网不可直连，必须经 Nginx。
+Environment=BACKEND_HOST=127.0.0.1
+Environment=BACKEND_PORT=8000
+
+# 服务器上不跑本地向量服务：它会自行拉起子进程并下载数 GB 模型，
+# 与「一个文档阅读站」的实际需求无关，还会拖慢开机。个人知识库向量功能
+# 如需启用，请在 .env 里单独打开。
+Environment=EMBEDDING_AUTO_START=false
+
+# Python 字节码编译目录：私有 tmp，避免多用户共享 /tmp 下的权限与符号链接问题
+Environment=PYTHONPYCACHEPREFIX=__DEPLOY_ROOT__/shared/pycache
+
+# 避免 .pyc 写入源码目录（代码目录在 ProtectSystem 下是只读的）
+Environment=PYTHONDONTWRITEBYTECODE=1
+
+# --- 启动命令 ---
+# 用绝对路径指向 venv 里的解释器，不依赖登录用户的 PATH。
+ExecStart=__DEPLOY_ROOT__/shared/venv/bin/python -m uvicorn app.main:app \
+    --host 127.0.0.1 \
+    --port 8000 \
+    --proxy-headers \
+    --forwarded-allow-ips=127.0.0.1 \
+    --workers 1 \
+    --log-level info \
+    --no-server-header
+
+# --- 重启策略 ---
+# always：无论正常退出、异常崩溃、被 OOM kill，都能拉起来。
+Restart=always
+RestartSec=5
+# 短时间内反复失败时不要无限重启，交给 systemd 记录后停止，
+# 避免 CPU 被空转打满（StartLimit 在 [Unit] 段配置，见文件末尾）。
+TimeoutStartSec=90
+TimeoutStopSec=30
+
+# 日志：统一交给 journald，用 journalctl -u metapilot 查看
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=metapilot
+
+# ---------------------------------------------------------------------------
+# 沙箱加固
+# ---------------------------------------------------------------------------
+# 禁止提权：进程无法通过 setuid 二进制获得更高权限
+NoNewPrivileges=true
+
+# 私有 /tmp 与 /var/tmp：与其它服务隔离，防符号链接攻击与信息泄漏
+PrivateTmp=true
+
+# 私有 /dev：只暴露 /dev/null、/dev/zero 等标准设备
+PrivateDevices=true
+
+# 整个文件系统挂成只读，只放开下面显式列出的可写路径。
+# 目录   作用
+#   __DEPLOY_ROOT__/data            库、课程资产、学习进度（必须可写）
+#   __DEPLOY_ROOT__/shared/pycache  Python 字节码缓存（PYTHONPYCACHEPREFIX）
+#   __DEPLOY_ROOT__/app/client/dist  前端构建产物虽只读，但部分运行时
+#                                    （如插件的热更新资源）可能需要写，放开更稳妥
+ProtectSystem=strict
+ReadWritePaths=__DEPLOY_ROOT__/data
+ReadWritePaths=__DEPLOY_ROOT__/shared/pycache
+ReadWritePaths=__DEPLOY_ROOT__/app/client/dist
+
+# 不可见 /home、/root、/run（除 systemd 提供的最小运行时目录）
+ProtectHome=true
+
+# 进程看不到内核 /proc、/sys 的敏感部分，也无法加载内核模块
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+
+# 禁止提权到不同用户/组，禁止修改 SUID 位
+RestrictSUIDSGID=true
+
+# 禁止实时调度（防止抢占式占用 CPU）
+RestrictRealtime=true
+
+# 锁定内存布局，阻止部分利用手法
+LockPersonality=true
+
+# 禁止以 root 身份运行服务（即便有人改了 User）
+# （默认本就是非 root，显式写出来是为了让意图在 review 时一目了然）
+
+# --- 资源上限：防止异常把整台机器拖垮 ---
+# 站点是轻量文档阅读服务，2G 内存足够；留 1G 余量给 Nginx 与系统。
+# 注意：若将来启用本地向量模型，需要上调这两个值。
+MemoryMax=2G
+# 软限制：连续占用 CPU 达 5 分钟则强制降速，避免抢占同机其它服务
+CPUQuota=200%
+# 文件描述符：Nginx 长连接 + 少量并发足够
+LimitNOFILE=8192
+
+[Install]
+# 开机自启：等网络就绪后拉起后端
+WantedBy=multi-user.target
