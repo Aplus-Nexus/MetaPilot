@@ -25,10 +25,10 @@ export default function SettingsPage() {
   } = useSettingsStore()
 
   return (
-    <div className="mx-auto max-w-2xl space-y-6 px-6 py-8">
-      <div>
+    <div className="mx-auto max-w-2xl space-y-6 px-4 py-6 sm:px-6 sm:py-8">
+      <div className="min-w-0">
         <h1 className="flex items-center gap-2 text-2xl font-semibold">
-          <Settings2 className="size-6 text-primary" />
+          <Settings2 className="size-6 shrink-0 text-primary" />
           {t("sys.title")}
         </h1>
         <p className="mt-1 text-sm text-muted-foreground">{t("sys.subtitle")}</p>
@@ -37,7 +37,7 @@ export default function SettingsPage() {
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-base">
-            <Languages className="size-4 text-primary" />
+            <Languages className="size-4 shrink-0 text-primary" />
             {t("sys.language")}
           </CardTitle>
           <CardDescription>{t("sys.languageDesc")}</CardDescription>
@@ -49,7 +49,7 @@ export default function SettingsPage() {
                 key={l.value}
                 onClick={() => setLang(l.value)}
                 className={cn(
-                  "rounded-md border px-3 py-1.5 text-sm transition-colors",
+                  "min-h-11 rounded-md border px-3 py-1.5 text-base transition-colors sm:min-h-0 sm:text-sm",
                   lang === l.value
                     ? "border-primary bg-primary/10 text-primary font-medium"
                     : "text-muted-foreground hover:bg-accent hover:text-foreground",
@@ -72,7 +72,7 @@ export default function SettingsPage() {
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-base">
-            <Palette className="size-4 text-primary" />
+            <Palette className="size-4 shrink-0 text-primary" />
             {t("sys.appearance")}
           </CardTitle>
           <CardDescription>{t("sys.appearanceDesc")}</CardDescription>
@@ -83,7 +83,7 @@ export default function SettingsPage() {
       </Card>
 
       <Card>
-        <CardHeader className="flex-row items-center justify-between gap-4">
+        <CardHeader className="flex-row items-center justify-between gap-3">
           <div>
             <CardTitle className="text-base">{t("sys.pluginWarnings")}</CardTitle>
             <CardDescription>{t("sys.pluginWarningsDesc")}</CardDescription>
@@ -96,7 +96,7 @@ export default function SettingsPage() {
       </Card>
 
       <Card>
-        <CardHeader className="flex-row items-center justify-between gap-4">
+        <CardHeader className="flex-row items-center justify-between gap-3">
           <div>
             <CardTitle className="text-base">{t("sys.pluginErrors")}</CardTitle>
             <CardDescription>{t("sys.pluginErrorsDesc")}</CardDescription>
@@ -106,7 +106,7 @@ export default function SettingsPage() {
       </Card>
 
       <Card>
-        <CardHeader className="flex-row items-center justify-between gap-4">
+        <CardHeader className="flex-row items-center justify-between gap-3">
           <div>
             <CardTitle className="text-base">{t("sys.componentSource")}</CardTitle>
             <CardDescription>{t("sys.componentSourceDesc")}</CardDescription>

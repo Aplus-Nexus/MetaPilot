@@ -20,6 +20,8 @@ export default function ThemeToggle() {
       <Button
         variant="ghost"
         size="icon"
+        // 触达面积：窄屏（抽屉内）≥44px，宽屏维持 36px 的紧凑图标按钮
+        className="size-11 sm:size-9"
         onClick={toggleMode}
         aria-label={mode === "dark" ? t("core.theme.toLight") : t("core.theme.toDark")}
         title={mode === "dark" ? t("core.theme.toLight") : t("core.theme.toDark")}
@@ -28,11 +30,18 @@ export default function ThemeToggle() {
       </Button>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button variant="ghost" size="icon" aria-label={t("core.theme.selectTheme")} title={t("core.theme.selectTheme")}>
+          <Button
+            variant="ghost"
+            size="icon"
+            className="size-11 sm:size-9"
+            aria-label={t("core.theme.selectTheme")}
+            title={t("core.theme.selectTheme")}
+          >
             <Palette className="size-5" />
           </Button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-80">
+        {/* 窄屏下 w-80 会超出视口，改为按视口宽度收敛 */}
+        <DropdownMenuContent align="end" className="w-[min(20rem,calc(100vw-2rem))]">
           <div className="p-2">
             <ThemeSelector />
           </div>

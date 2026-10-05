@@ -1026,7 +1026,7 @@ export default function CanvasPage() {
 
   if (!col) {
     return (
-      <div className="mx-auto max-w-5xl space-y-4 px-6 py-8">
+      <div className="mx-auto max-w-5xl space-y-4 px-4 py-6 sm:px-6 sm:py-8">
         <Skeleton className="h-8 w-48" />
         <Skeleton className="h-[500px] w-full" />
       </div>
@@ -1038,14 +1038,16 @@ export default function CanvasPage() {
 
   return (
     <div className="fixed inset-0 z-50 flex flex-col bg-background">
-      {/* 顶部工具栏（全屏沉浸式画布的自有工具条） */}
-      <div className="flex h-12 shrink-0 items-center justify-between gap-2 border-b bg-background/95 px-3">
-        <div className="flex min-w-0 items-center gap-2">
+      {/* 顶部工具栏（全屏沉浸式画布的自有工具条）
+          窄屏：标题区可收缩裁切，返回/徽标/按钮文字按断点隐藏，只留图标，
+          保证 375px 宽下工具条自身不产生横向滚动。 */}
+      <div className="flex h-14 shrink-0 items-center justify-between gap-2 border-b bg-background/95 px-2 sm:h-12 sm:px-3">
+        <div className="flex min-w-0 flex-1 items-center gap-2 overflow-hidden">
           {!isExternal && (
             <Button
               variant="ghost"
               size="icon"
-              className="size-8"
+              className="size-10 shrink-0 sm:size-8"
               onClick={() => setNavOpen((v) => !v)}
               title={t("core.canvas.toggleNav")}
             >
@@ -1055,43 +1057,57 @@ export default function CanvasPage() {
           {isExternal ? (
             <button
               onClick={leaveBack}
-              className="flex shrink-0 items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
+              className="flex min-h-10 shrink-0 items-center gap-1 rounded px-1 text-sm text-muted-foreground hover:text-foreground sm:min-h-0"
             >
-              <ArrowLeft className="size-4" />
-              {t("core.canvas.backToFiles")}
+              <ArrowLeft className="size-4 shrink-0" />
+              <span className="hidden md:inline">{t("core.canvas.backToFiles")}</span>
             </button>
           ) : (
             <Link
               to="/"
               onClick={(e) => interceptLeave(e, "/")}
-              className="flex shrink-0 items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
+              className="flex min-h-10 shrink-0 items-center gap-1 rounded px-1 text-sm text-muted-foreground hover:text-foreground sm:min-h-0"
             >
-              <ArrowLeft className="size-4" />
-              {t("core.canvas.backToLibrary")}
+              <ArrowLeft className="size-4 shrink-0" />
+              <span className="hidden md:inline">{t("core.canvas.backToLibrary")}</span>
             </Link>
           )}
-          <span className="shrink-0 text-muted-foreground">/</span>
-          <h1 className="truncate text-base font-semibold">{col.name}</h1>
-          <Badge variant="outline" className="shrink-0">
+          <span className="hidden shrink-0 text-muted-foreground sm:inline">/</span>
+          <h1 className="min-w-0 truncate text-base font-semibold">{col.name}</h1>
+          <Badge variant="outline" className="hidden shrink-0 sm:inline-flex">
             {t(isExternal ? "core.canvas.externalBadge" : "core.canvas.badge")}
           </Badge>
           {isExternal && filePath && (
-            <span className="hidden shrink-0 truncate text-xs text-muted-foreground md:inline">{filePath}</span>
+            <span className="hidden shrink-0 truncate text-xs text-muted-foreground lg:inline">{filePath}</span>
           )}
           {dirty && <Badge variant="secondary" className="shrink-0">{t("core.canvas.dirty")}</Badge>}
         </div>
-        <div className="flex shrink-0 items-center gap-1.5">
-          <Button variant="ghost" size="icon" onClick={undo} title={t("core.canvas.undo")} disabled={undoStack.current.length === 0}>
+        <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
+          <Button
+            variant="ghost"
+            size="icon"
+            className="size-10 sm:size-8"
+            onClick={undo}
+            title={t("core.canvas.undo")}
+            disabled={undoStack.current.length === 0}
+          >
             <Undo2 className="size-4" />
           </Button>
-          <Button variant="ghost" size="icon" onClick={redo} title={t("core.canvas.redo")} disabled={redoStack.current.length === 0}>
+          <Button
+            variant="ghost"
+            size="icon"
+            className="size-10 sm:size-8"
+            onClick={redo}
+            title={t("core.canvas.redo")}
+            disabled={redoStack.current.length === 0}
+          >
             <Redo2 className="size-4" />
           </Button>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button variant="outline" size="sm">
+              <Button variant="outline" size="sm" className="h-10 sm:h-8">
                 <Plus className="size-4" />
-                {t("core.canvas.addNode")}
+                <span className="hidden md:inline">{t("core.canvas.addNode")}</span>
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
@@ -1113,15 +1129,15 @@ export default function CanvasPage() {
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
-          <Button size="sm" onClick={save} disabled={saving}>
+          <Button size="sm" className="h-10 sm:h-8" onClick={save} disabled={saving}>
             <Save className="size-4" />
-            {t("common.save")}
+            <span className="hidden md:inline">{t("common.save")}</span>
           </Button>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button variant="outline" size="sm">
+              <Button variant="outline" size="sm" className="h-10 sm:h-8">
                 <Download className="size-4" />
-                {t("core.canvas.export")}
+                <span className="hidden md:inline">{t("core.canvas.export")}</span>
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
@@ -1140,7 +1156,7 @@ export default function CanvasPage() {
       <div className="relative flex-1 overflow-hidden">
       <div
         ref={boardRef}
-        className="absolute inset-0 select-none overflow-hidden bg-muted/20"
+        className="absolute inset-0 touch-none select-none overflow-hidden bg-muted/20"
         onMouseDown={onBoardMouseDown}
         onMouseMove={onBoardMouseMove}
         onMouseUp={onBoardMouseUp}
@@ -1748,10 +1764,10 @@ export default function CanvasPage() {
       {navOpen && (
         <>
           <div className="absolute inset-0 z-40 bg-black/20" onClick={() => setNavOpen(false)} />
-          <aside className="absolute top-0 left-0 z-50 flex h-full w-72 flex-col border-r bg-background shadow-xl">
+          <aside className="absolute top-0 left-0 z-50 flex h-full w-[min(18rem,80vw)] flex-col border-r bg-background shadow-xl">
             <div className="flex items-center justify-between border-b px-4 py-3">
               <span className="font-semibold tracking-tight">MetaPilot</span>
-              <Button variant="ghost" size="icon" className="size-7" onClick={() => setNavOpen(false)}>
+              <Button variant="ghost" size="icon" className="size-9 sm:size-7" onClick={() => setNavOpen(false)}>
                 <X className="size-4" />
               </Button>
             </div>
@@ -1759,7 +1775,7 @@ export default function CanvasPage() {
               <Link
                 to="/"
                 onClick={(e) => interceptLeave(e, "/")}
-                className="mb-3 flex items-center gap-2 rounded-md px-2 py-1.5 text-sm text-muted-foreground hover:bg-accent hover:text-foreground"
+                className="mb-3 flex min-h-11 items-center gap-2 rounded-md px-2 py-1.5 text-sm text-muted-foreground hover:bg-accent hover:text-foreground sm:min-h-0"
               >
                 <ArrowLeft className="size-4" />
                 {t("core.canvas.backToLibrary")}
@@ -1776,7 +1792,7 @@ export default function CanvasPage() {
                       to={`/canvas/${c.id}`}
                       onClick={(e) => interceptLeave(e, `/canvas/${c.id}`)}
                       className={cn(
-                        "flex items-center gap-2 rounded-md px-2 py-1.5 text-sm",
+                        "flex min-h-11 items-center gap-2 rounded-md px-2 py-1.5 text-sm sm:min-h-0",
                         c.id === cid
                           ? "bg-accent font-medium text-accent-foreground"
                           : "text-muted-foreground hover:bg-accent/60 hover:text-foreground",

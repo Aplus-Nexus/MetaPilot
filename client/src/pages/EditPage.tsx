@@ -344,7 +344,7 @@ export default function EditPage() {
           <Label>{t("core.edit.summary")}</Label>
           <Textarea rows={3} value={col.description ?? ""} onChange={(e) => saveCollection({ description: e.target.value })} />
         </div>
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div className="space-y-1.5">
             <Label>{t("common.author")}</Label>
             <Input value={col.author ?? ""} onChange={(e) => saveCollection({ author: e.target.value })} />
@@ -509,9 +509,9 @@ export default function EditPage() {
           </div>
           <div>
             <Label className="mb-2 block">{t("core.edit.addBlockLabel")}</Label>
-            <div className="flex gap-2">
+            <div className="flex flex-col gap-2 sm:flex-row">
               <Select value={newBlockType} onValueChange={setNewBlockType}>
-                <SelectTrigger className="flex-1">
+                <SelectTrigger className="w-full flex-1">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -522,7 +522,7 @@ export default function EditPage() {
                   ))}
                 </SelectContent>
               </Select>
-              <Button onClick={() => addBlock(found.section.id)}>
+              <Button className="h-11 w-full sm:h-9 sm:w-auto" onClick={() => addBlock(found.section.id)}>
                 <Plus className="size-4" />
                 {t("common.add")}
               </Button>
@@ -566,11 +566,11 @@ export default function EditPage() {
 
   const renderDocRow = (doc: Document): React.ReactNode => (
     <div key={doc.id} className="space-y-0.5">
-      <div className="group flex items-center gap-1 rounded-md px-2 py-1.5 hover:bg-accent/60">
+      <div className="group flex min-h-11 items-center gap-1 rounded-md px-2 py-1.5 hover:bg-accent/60 sm:min-h-0">
         <button
           onClick={() => setSel({ kind: "doc", id: doc.id })}
           className={cn(
-            "flex min-w-0 flex-1 items-center gap-1.5 text-left text-sm",
+            "flex min-h-11 min-w-0 flex-1 items-center gap-1.5 text-left text-sm sm:min-h-0",
             sel.kind === "doc" && sel.id === doc.id
               ? "font-medium text-primary"
               : "text-muted-foreground hover:text-foreground",
@@ -579,30 +579,42 @@ export default function EditPage() {
           <BookOpen className="size-3.5 shrink-0" />
           <span className="truncate">{doc.name}</span>
         </button>
-        <button onClick={() => addSection(doc.id)} className="text-muted-foreground hover:text-foreground" title={t("core.edit.addSectionTitle")}>
+        {/* 行内图标按钮：窄屏放大到 ≥40px 触达（桌面保持紧凑图标） */}
+        <button
+          onClick={() => addSection(doc.id)}
+          className="flex size-10 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-foreground sm:size-auto sm:p-0"
+          title={t("core.edit.addSectionTitle")}
+          aria-label={t("core.edit.addSectionTitle")}
+        >
           <ListPlus className="size-3.5" />
         </button>
         {doc.sections[0] && (
           <Link
             to={`/learn/${col.id}/${doc.sections[0].id}`}
-            className="text-muted-foreground hover:text-primary"
+            className="flex size-10 shrink-0 items-center justify-center rounded text-muted-foreground hover:text-primary sm:size-auto sm:p-0"
             title={t("core.edit.readDocTitle")}
+            aria-label={t("core.edit.readDocTitle")}
           >
             <Eye className="size-3.5" />
           </Link>
         )}
-        <button onClick={() => removeDoc(doc.id)} className="text-muted-foreground hover:text-destructive" title={t("core.edit.deleteDocTitle")}>
+        <button
+          onClick={() => removeDoc(doc.id)}
+          className="flex size-10 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-destructive sm:size-auto sm:p-0"
+          title={t("core.edit.deleteDocTitle")}
+          aria-label={t("core.edit.deleteDocTitle")}
+        >
           <Trash2 className="size-3.5" />
         </button>
       </div>
       <div className="ml-4 space-y-0.5 border-l pl-2">
         {doc.sections.map((sec) => (
           <div key={sec.id} className="group">
-            <div className="flex items-center gap-1 rounded px-2 py-1 hover:bg-accent/60">
+            <div className="flex min-h-11 items-center gap-1 rounded px-2 py-1 hover:bg-accent/60 sm:min-h-0">
               <button
                 onClick={() => setSel({ kind: "section", id: sec.id })}
                 className={cn(
-                  "flex min-w-0 flex-1 items-center gap-1.5 text-left text-[13px]",
+                  "flex min-h-11 min-w-0 flex-1 items-center gap-1.5 text-left text-[13px] sm:min-h-0",
                   sel.kind === "section" && sel.id === sec.id
                     ? "font-medium text-primary"
                     : "text-muted-foreground hover:text-foreground",
@@ -615,12 +627,18 @@ export default function EditPage() {
               {/* 小节直达阅读：/learn 是官方核心阅读页，此前仅课程页有入口 */}
               <Link
                 to={`/learn/${col.id}/${sec.id}`}
-                className="text-muted-foreground hover:text-primary"
+                className="flex size-10 shrink-0 items-center justify-center rounded text-muted-foreground hover:text-primary sm:size-auto sm:p-0"
                 title={t("core.edit.readSectionTitle")}
+                aria-label={t("core.edit.readSectionTitle")}
               >
                 <Eye className="size-3.5" />
               </Link>
-              <button onClick={() => removeSection(sec.id)} className="text-muted-foreground hover:text-destructive" title={t("core.edit.deleteSectionTitle")}>
+              <button
+                onClick={() => removeSection(sec.id)}
+                className="flex size-10 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-destructive sm:size-auto sm:p-0"
+                title={t("core.edit.deleteSectionTitle")}
+                aria-label={t("core.edit.deleteSectionTitle")}
+              >
                 <Trash2 className="size-3.5" />
               </button>
             </div>
@@ -629,11 +647,11 @@ export default function EditPage() {
                 // 行与删除按钮为兄弟节点：此前 Trash2(SVG) 带 onClick 嵌在
                 // <button> 内，属非法交互嵌套，且 opacity-0 + 小节级 group
                 // 导致触屏/键盘用户完全无法删除区块。
-                <div key={b.id} className="group/block flex items-center gap-1">
+                <div key={b.id} className="group/block flex min-h-9 items-center gap-1 sm:min-h-0">
                   <button
                     onClick={() => setSel({ kind: "block", id: b.id })}
                     className={cn(
-                      "flex min-w-0 flex-1 items-center gap-1.5 rounded px-2 py-0.5 text-left text-xs",
+                      "flex min-h-9 min-w-0 flex-1 items-center gap-1.5 rounded px-2 py-0.5 text-left text-xs sm:min-h-0",
                       sel.kind === "block" && sel.id === b.id
                         ? "bg-primary/10 font-medium text-primary"
                         : "text-muted-foreground hover:bg-accent/60 hover:text-foreground",
@@ -644,7 +662,7 @@ export default function EditPage() {
                   <button
                     type="button"
                     onClick={() => removeBlock(b.id)}
-                    className="shrink-0 rounded p-0.5 text-muted-foreground opacity-100 transition-opacity hover:bg-accent hover:text-destructive focus-visible:opacity-100 focus-visible:outline-none group-hover/block:opacity-100 lg:opacity-0"
+                    className="flex size-10 shrink-0 items-center justify-center rounded p-0.5 text-muted-foreground opacity-100 transition-opacity hover:bg-accent hover:text-destructive focus-visible:opacity-100 focus-visible:outline-none group-hover/block:opacity-100 sm:size-auto lg:opacity-0"
                     title={t("core.edit.deleteBlockTitle")}
                     aria-label={t("core.edit.deleteBlockTitle")}
                   >
@@ -666,30 +684,30 @@ export default function EditPage() {
   )
   const renderFolderNode = (node: FolderNode): React.ReactNode => (
     <Collapsible key={node.id}>
-      <CollapsibleTrigger className="flex w-full items-center gap-1.5 rounded-md px-2 py-1.5 text-left text-sm font-medium hover:bg-accent/60">
-        <ChevronDown className="size-3.5 text-muted-foreground transition-transform [&[data-state=closed]]:-rotate-90" />
+      <CollapsibleTrigger className="flex min-h-11 w-full items-center gap-1.5 rounded-md px-2 py-1.5 text-left text-sm font-medium hover:bg-accent/60 sm:min-h-0">
+        <ChevronDown className="size-3.5 shrink-0 text-muted-foreground transition-transform [&[data-state=closed]]:-rotate-90" />
         <FolderIcon className="size-3.5 shrink-0 text-primary" />
         <span className="min-w-0 flex-1 truncate">{node.name}</span>
       </CollapsibleTrigger>
       <CollapsibleContent>
         <div className="ml-3 space-y-0.5 border-l pl-2">
-          <div className="flex items-center gap-1 px-1 py-0.5">
+          <div className="flex flex-wrap items-center gap-1 px-1 py-0.5">
             <button
               onClick={() => createFolderIn(node.id)}
-              className="flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] text-muted-foreground hover:bg-accent hover:text-foreground"
+              className="flex min-h-10 items-center gap-1 rounded px-1.5 py-0.5 text-[11px] text-muted-foreground hover:bg-accent hover:text-foreground sm:min-h-0"
             >
               <FolderPlus className="size-3" />
               {t("core.edit.subFolder")}
             </button>
             <button
               onClick={() => renameFolder(node.id)}
-              className="rounded px-1.5 py-0.5 text-[11px] text-muted-foreground hover:bg-accent hover:text-foreground"
+              className="min-h-10 rounded px-1.5 py-0.5 text-[11px] text-muted-foreground hover:bg-accent hover:text-foreground sm:min-h-0"
             >
               {t("common.rename")}
             </button>
             <button
               onClick={() => removeFolder(node.id)}
-              className="rounded px-1.5 py-0.5 text-[11px] text-muted-foreground hover:bg-accent hover:text-destructive"
+              className="min-h-10 rounded px-1.5 py-0.5 text-[11px] text-muted-foreground hover:bg-accent hover:text-destructive sm:min-h-0"
             >
               {t("common.delete")}
             </button>
@@ -705,29 +723,33 @@ export default function EditPage() {
   )
 
   return (
-    <div className="flex h-[calc(100vh-56px)]">
+    // 窄屏（< lg）：树改为顶部可滚动的折叠面板（限高 45vh），编辑器占满剩余高度。
+    // 宽屏（≥ lg）：保持左树 + 右编辑器的双栏固定布局。
+    <div className="flex h-[calc(100vh-var(--app-header-h))] flex-col supports-[height:100dvh]:h-[calc(100dvh-var(--app-header-h))] lg:flex-row">
       {/* 左：树 */}
-      <aside className="flex w-80 shrink-0 flex-col border-r bg-card/50">
-        <div className="flex h-12 items-center justify-between border-b px-4">
-          <div className="flex items-center gap-2">
-            <Pencil className="size-4 text-primary" />
-            <span className="text-sm font-medium">{t("core.edit.mode")}</span>
+      <aside className="flex max-h-[45vh] w-full shrink-0 flex-col border-b bg-card/50 lg:max-h-none lg:w-80 lg:border-b-0 lg:border-r">
+        <div className="flex h-12 items-center justify-between gap-2 border-b px-3 sm:px-4">
+          <div className="flex min-w-0 items-center gap-2">
+            <Pencil className="size-4 shrink-0 text-primary" />
+            <span className="truncate text-sm font-medium">{t("core.edit.mode")}</span>
           </div>
-          <Badge variant={dirty ? "secondary" : "outline"}>{dirty ? t("core.edit.dirty") : t("core.edit.saved")}</Badge>
+          <Badge variant={dirty ? "secondary" : "outline"} className="shrink-0">
+            {dirty ? t("core.edit.dirty") : t("core.edit.saved")}
+          </Badge>
         </div>
-        <div className="flex h-10 items-center gap-2 border-b px-3">
-          <Button variant="outline" size="sm" onClick={addDocument}>
+        <div className="flex flex-wrap items-center gap-2 border-b px-3 py-2">
+          <Button variant="outline" size="sm" className="h-11 sm:h-8" onClick={addDocument}>
             <FilePlus2 className="size-4" />
             {t("core.edit.newDoc")}
           </Button>
-          <Button variant="outline" size="sm" onClick={() => createFolderIn("")}>
+          <Button variant="outline" size="sm" className="h-11 sm:h-8" onClick={() => createFolderIn("")}>
             <FolderPlus className="size-4" />
             {t("core.edit.newFolder")}
           </Button>
           <Button
             variant="outline"
             size="sm"
-            className="ml-auto"
+            className="ml-auto h-11 sm:h-8"
             onClick={() => navigate(col.kind === "course" ? `/course/${cid}` : "/")}
           >
             {t("core.edit.done")}
@@ -736,7 +758,7 @@ export default function EditPage() {
         {/* 集合级「开始阅读」：定位到首个有内容的小节；无可读小节时禁用并说明原因 */}
         {firstSectionId && (
           <div className="border-b px-3 py-2">
-            <Button variant="secondary" size="sm" className="w-full" asChild>
+            <Button variant="secondary" size="sm" className="h-11 w-full sm:h-8" asChild>
               <Link to={`/learn/${col.id}/${firstSectionId}`}>
                 <BookOpen className="size-4" />
                 {t("core.edit.startReading")}
@@ -744,16 +766,16 @@ export default function EditPage() {
             </Button>
           </div>
         )}
-        <ScrollArea className="flex-1">
+        <ScrollArea className="min-h-0 flex-1">
           <div className="p-3">
             <button
               onClick={() => setSel({ kind: "folder" })}
               className={cn(
-                "mb-1 flex w-full items-center gap-2 rounded-md px-2 py-2 text-sm font-medium",
+                "mb-1 flex min-h-11 w-full items-center gap-2 rounded-md px-2 py-2 text-sm font-medium sm:min-h-0",
                 sel.kind === "folder" ? "bg-primary/10 text-primary" : "hover:bg-accent",
               )}
             >
-              <SquareStack className="size-4" />
+              <SquareStack className="size-4 shrink-0" />
               <span className="truncate">{col.name}</span>
             </button>
             <div className="space-y-1">
@@ -765,8 +787,8 @@ export default function EditPage() {
       </aside>
 
       {/* 右：编辑区 */}
-      <div className="min-w-0 flex-1 overflow-y-auto">
-        <div className="mx-auto max-w-2xl p-6">{editor}</div>
+      <div className="min-h-0 min-w-0 flex-1 overflow-y-auto">
+        <div className="mx-auto max-w-2xl p-4 sm:p-6">{editor}</div>
       </div>
     </div>
   )

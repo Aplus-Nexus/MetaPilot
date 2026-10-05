@@ -801,7 +801,7 @@ export default function AiInsightPage() {
   ]
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6 px-6 py-8">
+    <div className="mx-auto max-w-6xl space-y-6 px-4 py-6 sm:px-6 sm:py-8">
       <div>
         <h1 className="flex items-center gap-2 text-2xl font-semibold">
           <Lightbulb className="size-6 text-primary" />
@@ -820,10 +820,10 @@ export default function AiInsightPage() {
             <TabsTrigger value="ask">{t("insight.stepAsk")}</TabsTrigger>
           </TabsList>
 
-          <div className="flex items-start gap-5">
+          <div className="flex flex-col items-start gap-5 lg:flex-row">
             {/* ---------------- 左侧：数据检索库（可收起） ---------------- */}
             {panelOpen ? (
-              <aside className="w-80 shrink-0 space-y-3 rounded-xl border bg-card p-4">
+              <aside className="w-full shrink-0 space-y-3 rounded-xl border bg-card p-4 lg:w-80">
                 <div className="flex items-center justify-between gap-2">
                   <h2 className="flex items-center gap-2 text-sm font-semibold">
                     <Library className="size-4 text-primary" />
@@ -918,7 +918,7 @@ export default function AiInsightPage() {
                           {embedHealthy ? t("insight.embeddingRunning") : t("insight.embeddingNotReady")}
                         </Badge>
                         <Select value={model} onValueChange={setModel}>
-                          <SelectTrigger className="w-72">
+                          <SelectTrigger className="w-full lg:w-72">
                             <SelectValue placeholder={t("insight.selectModelPlaceholder")} />
                           </SelectTrigger>
                           <SelectContent>
@@ -1058,7 +1058,7 @@ export default function AiInsightPage() {
                             setPlanTarget({ kind: kind as "library" | "symlink", id })
                           }}
                         >
-                          <SelectTrigger className="w-64">
+                          <SelectTrigger className="w-full lg:w-64">
                             <SelectValue />
                           </SelectTrigger>
                           <SelectContent>

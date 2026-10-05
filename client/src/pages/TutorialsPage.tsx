@@ -149,19 +149,19 @@ export default function TutorialsPage() {
                 <button
                   type="button"
                   onClick={() => toggle(did)}
-                  className="flex w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-accent/50"
+                  className="flex min-h-11 w-full items-center gap-3 px-3 py-3 text-left transition-colors hover:bg-accent/50 sm:min-h-0 sm:px-4"
                 >
                   <Icon className="size-4 shrink-0 text-muted-foreground" />
-                  <span className="flex-1">
-                    <span className="block text-sm font-medium">{e.item.title}</span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-sm font-medium break-words">{e.item.title}</span>
                     {e.item.summary && (
-                      <span className="mt-0.5 block text-xs text-muted-foreground">{e.item.summary}</span>
+                      <span className="mt-0.5 block text-xs break-words text-muted-foreground">{e.item.summary}</span>
                     )}
                   </span>
                   <ChevronDown className={cn("size-4 shrink-0 text-muted-foreground transition-transform", isOpen && "rotate-180")} />
                 </button>
                 {isOpen && (
-                  <div className="px-4 pb-4">
+                  <div className="px-3 pb-4 sm:px-4">
                     <MarkdownBlock content={e.item.content} />
                   </div>
                 )}
@@ -174,10 +174,10 @@ export default function TutorialsPage() {
   )
 
   return (
-    <div className="mx-auto max-w-3xl space-y-8 px-6 py-8">
-      <div>
+    <div className="mx-auto max-w-3xl space-y-8 px-4 py-6 sm:px-6 sm:py-8">
+      <div className="min-w-0">
         <h1 className="flex items-center gap-2 text-2xl font-semibold">
-          <BookOpenText className="size-6 text-primary" />
+          <BookOpenText className="size-6 shrink-0 text-primary" />
           {t("tutorial.title")}
         </h1>
         <p className="mt-1 text-sm text-muted-foreground">{t("tutorial.subtitle")}</p>

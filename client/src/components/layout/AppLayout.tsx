@@ -1,6 +1,6 @@
-import { Link, NavLink, Outlet } from "react-router-dom"
+import { Link, NavLink, Outlet, useLocation } from "react-router-dom"
 import { useEffect, useState } from "react"
-import { BookOpen, BookOpenText, Globe, Library, Puzzle, Settings2, type LucideIcon } from "lucide-react"
+import { BookOpen, BookOpenText, Globe, Library, Menu, Puzzle, Settings2, type LucideIcon } from "lucide-react"
 import * as Lucide from "lucide-react"
 
 import { cn } from "@/lib/utils"
@@ -10,6 +10,8 @@ import { usePluginsStore, ensurePluginsLoaded } from "@/stores/plugins"
 import { allPluginNavItems, usePluginRuntimeFrontends } from "@/plugins/registry"
 import ThemeToggle from "@/components/layout/ThemeToggle"
 import CopyPageButton from "@/components/layout/CopyPageButton"
+import { ScrollArea } from "@/components/ui/scroll-area"
+import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -51,6 +53,9 @@ export default function AppLayout() {
   const lang = useI18nStore((s) => s.lang)
   const setLang = useI18nStore((s) => s.setLang)
   const [langOpen, setLangOpen] = useState(false)
+  // 窄屏抽屉导航开关（≥ lg 用顶栏横向导航，抽屉不渲染内容）
+  const [menuOpen, setMenuOpen] = useState(false)
+  const location = useLocation()
 
   // 应用启动即预拉取主题清单（「主题」插件启用时），让已选主题尽快生效
   useEffect(() => {
@@ -61,6 +66,12 @@ export default function AppLayout() {
   useEffect(() => {
     ensurePluginsLoaded()
   }, [])
+
+  // 路由变化后自动收起移动端抽屉：否则点完导航抽屉仍盖在正文上，
+  // 且遮罩会吞掉返回手势（Radix Dialog 不监听 popstate）。
+  useEffect(() => {
+    setMenuOpen(false)
+  }, [location.pathname])
 
   const pluginEnabled = (id: string) => {
     const p = plugins.find((x) => x.id === id)
@@ -75,37 +86,98 @@ export default function AppLayout() {
     ...trailingNav,
   ]
 
+  const activeClass = (isActive: boolean) =>
+    cn(
+      "flex items-center gap-3 rounded-md px-3 py-2 text-base transition-colors lg:gap-2 lg:py-1.5 lg:text-sm",
+      isActive
+        ? "bg-accent text-accent-foreground font-medium"
+        : "text-muted-foreground hover:bg-accent/60 hover:text-foreground",
+    )
+
   return (
-    <div className="flex min-h-screen flex-col">
-      <header className="sticky top-0 z-40 border-b bg-background/95 backdrop-blur">
-        <div className="flex h-14 items-center gap-6 px-4 sm:px-6">
-          <Link to="/" className="flex items-center gap-2 font-semibold tracking-tight">
-            <span className="flex size-7 items-center justify-center rounded-lg bg-primary text-primary-foreground">
+    <div className="app-shell flex min-h-screen flex-col">
+      <header className="app-header sticky top-0 z-40 border-b bg-background/95 backdrop-blur">
+        <div className="flex h-14 items-center gap-2 px-4 sm:gap-6 sm:px-6">
+          {/* 窄屏：抽屉导航入口。置于品牌左侧，符合「汉堡在左」的移动端惯例 */}
+          <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
+            <SheetTrigger asChild>
+              <Button variant="ghost" size="icon" className="size-11 shrink-0 lg:hidden" title={t("nav.menu")}>
+                <Menu className="size-5" />
+                <span className="sr-only">{t("nav.menu")}</span>
+              </Button>
+            </SheetTrigger>
+            <SheetContent side="left" className="w-[min(20rem,86vw)] gap-0 p-0">
+              <SheetHeader className="border-b">
+                <SheetTitle className="text-sm">{t("nav.menuTitle")}</SheetTitle>
+              </SheetHeader>
+              {/* 竖排导航 + 语言 + 主题：抽屉内所有交互元素 ≥44px 触达 */}
+              <ScrollArea className="min-h-0 flex-1">
+                <nav className="space-y-1 p-3">
+                  {navItems.map((item) => (
+                    <NavLink
+                      key={item.to}
+                      to={item.to}
+                      end={item.to === "/"}
+                      className={({ isActive }) => cn(activeClass(isActive), "min-h-11 lg:min-h-0")}
+                    >
+                      <item.icon className="size-5 shrink-0 lg:size-4" />
+                      {t(item.label)}
+                    </NavLink>
+                  ))}
+                </nav>
+                <div className="border-t p-3">
+                  <p className="mb-2 px-3 text-xs font-medium text-muted-foreground">
+                    {t("common.language")}
+                  </p>
+                  <div className="space-y-1">
+                    {langs.map((l) => (
+                      <button
+                        key={l.value}
+                        type="button"
+                        onClick={() => setLang(l.value)}
+                        className={cn(
+                          "flex min-h-11 w-full items-center gap-2 rounded-md px-3 py-2 text-left text-base transition-colors",
+                          lang === l.value
+                            ? "bg-accent font-medium text-accent-foreground"
+                            : "text-muted-foreground hover:bg-accent/60 hover:text-foreground",
+                        )}
+                      >
+                        <span className="min-w-0 flex-1 truncate">{l.native}</span>
+                        {lang === l.value && <Check className="size-4 shrink-0 text-primary" />}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </ScrollArea>
+              <div className="safe-bottom-inset flex shrink-0 items-center justify-between gap-3 border-t px-4 py-2">
+                <span className="text-sm text-muted-foreground">{t("nav.appearance")}</span>
+                <ThemeToggle />
+              </div>
+            </SheetContent>
+          </Sheet>
+
+          <Link to="/" className="flex min-w-0 items-center gap-2 font-semibold tracking-tight">
+            <span className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground">
               <BookOpen className="size-4" />
             </span>
-            MetaPilot
+            <span className="truncate">MetaPilot</span>
           </Link>
-          <nav className="flex items-center gap-1">
+          {/* 宽屏：现有横向导航（≥ lg 才显示） */}
+          <nav className="hidden items-center gap-1 lg:flex">
             {navItems.map((item) => (
               <NavLink
                 key={item.to}
                 to={item.to}
                 end={item.to === "/"}
-                className={({ isActive }) =>
-                  cn(
-                    "flex items-center gap-2 rounded-md px-3 py-1.5 text-sm transition-colors",
-                    isActive
-                      ? "bg-accent text-accent-foreground font-medium"
-                      : "text-muted-foreground hover:bg-accent/60 hover:text-foreground",
-                  )
-                }
+                className={({ isActive }) => activeClass(isActive)}
               >
                 <item.icon className="size-4" />
                 {t(item.label)}
               </NavLink>
             ))}
           </nav>
-          <div className="ml-auto flex items-center gap-1">
+          {/* 宽屏：复制整页 / 语言 / 主题。窄屏一律收进抽屉，避免挤爆标题行 */}
+          <div className="ml-auto hidden items-center gap-1 lg:flex">
             <CopyPageButton />
             <DropdownMenu open={langOpen} onOpenChange={setLangOpen}>
               <DropdownMenuTrigger asChild>

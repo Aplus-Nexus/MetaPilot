@@ -7,6 +7,10 @@ export const coreEn: Record<string, string> = {
   "nav.settings": "Settings",
   "nav.stats": "Stats",
   "nav.insight": "AI Insight",
+  // Drawer navigation (the < lg collapse of the horizontal top nav)
+  "nav.menu": "Open menu",
+  "nav.menuTitle": "Navigation",
+  "nav.appearance": "Appearance",
 
   // ---- Stats widget titles (backend widget id → title) ----
   "core.widget.topDocs": "Most visited docs",

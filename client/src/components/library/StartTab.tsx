@@ -272,13 +272,13 @@ export function StartTab({
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="min-w-0">
             <h1 className="flex items-center gap-2 text-2xl font-semibold tracking-tight">
-              <greeting.icon className="size-6 text-primary" />
-              {t(greeting.key)}
+              <greeting.icon className="size-6 shrink-0 text-primary" />
+              <span className="break-words">{t(greeting.key)}</span>
             </h1>
             <p className="mt-1 text-sm text-muted-foreground">{t("core.start.subtitle")}</p>
           </div>
           {recent[0] && (
-            <Button asChild size="sm" className="shrink-0">
+            <Button asChild size="sm" className="h-11 shrink-0 sm:h-8">
               <Link to={`/learn/${recent[0].folder.id}/${progressMap[recent[0].folder.id]?.lastPosition?.sectionId}`}>
                 {t("core.start.continue")}
               </Link>
@@ -286,7 +286,9 @@ export function StartTab({
           )}
         </div>
 
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+        {/* 学习指标：最窄屏纵向堆叠一行一格（数字/标签都短，堆叠可读性最好），
+            随可用宽度逐级变成 2 / 3 / 6 列 */}
+        <div className="grid grid-cols-1 gap-3 min-[380px]:grid-cols-2 sm:grid-cols-3 lg:grid-cols-6">
           {metrics.map((m) => (
             <Card key={m.key} className="gap-0 py-3">
               <CardContent className="px-3.5">

@@ -108,17 +108,18 @@ export function InteractiveBlock({ collectionId, block }: Props) {
     <div
       className={cn(
         "overflow-hidden rounded-lg border bg-card",
-        expanded && "fixed inset-4 z-50 flex flex-col shadow-2xl",
+        // 全屏弹层：窄屏留更小的外边距（inset-4 在 375px 宽屏上几乎没有内容空间）
+        expanded && "fixed inset-2 z-50 flex flex-col shadow-2xl sm:inset-4",
       )}
     >
-      <div className="flex items-center justify-between border-b bg-muted/40 px-4 py-2">
-        <span className="flex items-center gap-2 text-sm font-medium">
-          <Expand className="size-3.5 text-primary" />
-          {block.title ?? t("core.learn.interactiveFallback")}
+      <div className="flex items-center justify-between gap-2 border-b bg-muted/40 px-3 py-2 sm:px-4">
+        <span className="flex min-w-0 items-center gap-2 text-sm font-medium">
+          <Expand className="size-3.5 shrink-0 text-primary" />
+          <span className="truncate">{block.title ?? t("core.learn.interactiveFallback")}</span>
         </span>
         <button
           onClick={() => setExpanded((v) => !v)}
-          className="rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground"
+          className="flex size-11 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground sm:size-auto sm:p-1"
           title={expanded ? t("core.learn.exitFullscreen") : t("core.learn.fullscreen")}
         >
           {expanded ? <Minimize2 className="size-4" /> : <Maximize2 className="size-4" />}
@@ -140,7 +141,7 @@ export function InteractiveBlock({ collectionId, block }: Props) {
           onPointerUp={onDragEnd}
           onPointerCancel={onDragEnd}
           title={t("core.learn.resizeHint")}
-          className="group flex h-4 cursor-row-resize touch-none select-none items-center justify-center border-t bg-muted/30 hover:bg-accent/60"
+          className="group flex h-5 cursor-row-resize touch-none select-none items-center justify-center border-t bg-muted/30 hover:bg-accent/60 sm:h-4"
         >
           <GripHorizontal className="size-3.5 text-muted-foreground/70 group-hover:text-foreground" />
         </div>

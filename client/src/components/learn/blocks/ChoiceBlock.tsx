@@ -113,11 +113,11 @@ export function ChoiceBlock({ block }: Props) {
     <div
       ref={q.setEl}
       tabIndex={-1}
-      className="relative rounded-lg border bg-card p-5 outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      className="relative rounded-lg border bg-card p-4 outline-none focus-visible:ring-2 focus-visible:ring-ring sm:p-5"
     >
       <CountdownBanner q={q} />
-      <div className="mb-3 flex items-start justify-between gap-2">
-        <p className="font-medium">
+      <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
+        <p className="min-w-0 font-medium break-words">
           {multiple ? t("core.learn.choiceMultiple") : t("core.learn.choiceSingle")}
           {block.question && !hidden && <span className="ml-2">{block.question}</span>}
         </p>
@@ -140,8 +140,9 @@ export function ChoiceBlock({ block }: Props) {
               key={i}
               onClick={() => toggle(i)}
               disabled={submitted || locked}
+              // 整块可点 + ≥44px 高 + 选项文本允许折行（窄屏长选项不再横向溢出）
               className={cn(
-                "flex w-full items-center gap-3 rounded-md border px-3 py-2.5 text-left text-sm transition-colors",
+                "flex min-h-11 w-full items-center gap-3 rounded-md border px-3 py-3 text-left text-[15px] transition-colors sm:py-2.5 sm:text-sm",
                 cls,
                 (submitted || locked) && "cursor-default",
               )}
@@ -173,7 +174,7 @@ export function ChoiceBlock({ block }: Props) {
                   LETTERS[i]
                 )}
               </span>
-              {opt}
+              <span className="min-w-0 break-words">{opt}</span>
             </button>
           )
         })}
@@ -199,7 +200,7 @@ export function ChoiceBlock({ block }: Props) {
         <Button
           onClick={submit}
           disabled={submitted || locked || selected.length === 0}
-          className="gap-2 px-8 font-medium"
+          className="h-11 w-full gap-2 px-6 font-medium sm:h-9 sm:w-auto sm:px-8"
         >
           {t("core.learn.submit")}
           <Send className="size-4" />
@@ -207,7 +208,7 @@ export function ChoiceBlock({ block }: Props) {
       </div>
       <TimedLockNotice q={q} />
       {submitted && block.explanation && (
-        <p className="mt-3 rounded-md bg-muted px-3 py-2 text-sm text-muted-foreground">{t("core.learn.explanation", { text: block.explanation })}</p>
+        <p className="mt-3 rounded-md bg-muted px-3 py-2 text-sm break-words text-muted-foreground">{t("core.learn.explanation", { text: block.explanation })}</p>
       )}
       {hidden && <HiddenRevealOverlay q={q} />}
     </div>

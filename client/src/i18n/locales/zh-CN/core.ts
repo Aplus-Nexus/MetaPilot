@@ -7,6 +7,10 @@ export const coreZhCN: Record<string, string> = {
   "nav.settings": "设置",
   "nav.stats": "统计",
   "nav.insight": "AI 洞察",
+  // 窄屏抽屉导航（< lg 时顶栏横向导航折叠成的抽屉）
+  "nav.menu": "打开菜单",
+  "nav.menuTitle": "导航",
+  "nav.appearance": "外观",
 
   // ---- 统计组件（后端 widget id → 标题） ----
   "core.widget.topDocs": "最常访问的文档",

@@ -34,11 +34,13 @@ import { Tooltip as UITooltip, TooltipContent, TooltipTrigger } from "@/componen
 import { SourceBadge } from "@/components/stats/SourceBadge"
 import { AiUsageWidget } from "@/components/stats/AiUsageWidget"
 
+/** 组件尺寸 → 网格跨度。
+ *  窄屏（< sm）固定 2 列网格：所有组件至少占满 1 列（半宽），sm 起恢复桌面 6 列布局。 */
 const SIZE_CLASS: Record<WidgetSize, string> = {
-  sm: "col-span-2",
-  md: "col-span-3",
-  lg: "col-span-6",
-  xl: "col-span-6",
+  sm: "col-span-1 sm:col-span-2",
+  md: "col-span-1 sm:col-span-3 lg:col-span-3",
+  lg: "col-span-2 sm:col-span-6",
+  xl: "col-span-2 sm:col-span-6",
 }
 const SIZE_MIN_H: Record<WidgetSize, string> = {
   sm: "min-h-32",
@@ -131,9 +133,9 @@ export default function StatsPage() {
   }
 
   return (
-    <div className="mx-auto max-w-6xl space-y-5 px-6 py-8">
-      <div className="flex items-start justify-between gap-4">
-        <div>
+    <div className="mx-auto max-w-6xl space-y-5 px-4 py-6 sm:px-6 sm:py-8">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
           <h1 className="text-2xl font-semibold">{t("nav.stats")}</h1>
           <p className="mt-1 text-sm text-muted-foreground">
             {t("core.stats.intro")}
@@ -142,11 +144,11 @@ export default function StatsPage() {
         <WidgetManagerDialog widgets={available} />
       </div>
 
-      {/* 网格 */}
+      {/* 网格（窄屏 2 列 / ≥sm 6 列） */}
       {loadError ? (
         <PageError message={loadError} onRetry={load} />
       ) : loading ? (
-        <div className="grid grid-cols-6 gap-4 auto-rows-min">
+        <div className="grid grid-cols-2 gap-3 auto-rows-min sm:grid-cols-6 sm:gap-4">
           {[0, 1, 2, 3].map((i) => (
             <Skeleton key={i} className={cn(SIZE_CLASS.md, SIZE_MIN_H.md)} />
           ))}
@@ -158,7 +160,7 @@ export default function StatsPage() {
           icon={<ChartNoAxesColumn className="size-6" />}
         />
       ) : (
-      <div className="grid grid-cols-6 gap-4 auto-rows-min">
+      <div className="grid grid-cols-2 gap-3 auto-rows-min sm:grid-cols-6 sm:gap-4">
         {visibleWidgets.map((w) => {
           const size = layout.size[w.id] || (w.defaultSize as WidgetSize) || "md"
           return (
@@ -171,17 +173,19 @@ export default function StatsPage() {
               className={cn(SIZE_CLASS[size], "cursor-grab active:cursor-grabbing")}
             >
               <Card className={cn("h-full", SIZE_MIN_H[size])}>
-                <CardHeader className="flex-row items-center justify-between gap-2">
-                  <CardTitle className="flex items-center gap-2 text-sm">
-                    <GripVertical className="size-3.5 text-muted-foreground/60" />
-                    {w.source === "core" ? t("core.widget." + w.id) : w.title}
+                <CardHeader className="flex-row flex-wrap items-center justify-between gap-2">
+                  <CardTitle className="flex min-w-0 flex-1 items-center gap-2 text-sm">
+                    <GripVertical className="hidden size-3.5 shrink-0 text-muted-foreground/60 sm:block" />
+                    <span className="min-w-0 break-words">
+                      {w.source === "core" ? t("core.widget." + w.id) : w.title}
+                    </span>
                     <SourceBadge source={w.source} />
                   </CardTitle>
-                  <div className="flex items-center gap-1">
+                  <div className="flex shrink-0 items-center gap-1">
                     <Button
                       variant="ghost"
                       size="icon"
-                      className="size-6"
+                      className="size-9 sm:size-6"
                       onClick={() => {
                         const idx = SIZES.indexOf(size)
                         layout.setSize(w.id, SIZES[(idx + 1) % SIZES.length])
@@ -193,7 +197,7 @@ export default function StatsPage() {
                     <Button
                       variant="ghost"
                       size="icon"
-                      className="size-6"
+                      className="size-9 sm:size-6"
                       onClick={() => layout.setVisible(w.id, false)}
                       title={t("core.stats.hide")}
                     >
@@ -241,7 +245,7 @@ function WidgetManagerDialog({ widgets }: { widgets: StatsWidget[] }) {
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button variant="outline" size="sm" className="shrink-0 gap-1.5">
+        <Button variant="outline" size="sm" className="h-11 shrink-0 gap-1.5 sm:h-8">
           <Settings2 className="size-4" />
           {t("core.stats.manage")}
           {hiddenCount > 0 && (
@@ -405,7 +409,7 @@ function CoreWidget({ id, data }: { id: string; data: StatsCoreSummary | null })
           <div className="space-y-1">
             {data.wordsPerCollection.slice(0, 5).map((c) => (
               <div key={c.id} className="flex items-center gap-2 text-xs">
-                <span className="w-24 truncate text-muted-foreground">{c.name}</span>
+                <span className="w-16 shrink-0 truncate text-muted-foreground sm:w-24">{c.name}</span>
                 <div className="h-2 flex-1 rounded bg-muted">
                   <div
                     className="h-full rounded bg-primary/70"
@@ -553,19 +557,22 @@ function Heatmap({
       {/* 按小时分布 */}
       <div>
         <p className="mb-1 text-xs text-muted-foreground">{t("core.stats.hourly")}</p>
-        <div className="grid grid-cols-24 gap-0.5">
-          {data.byHour.map((v, h) => (
-            <UITooltip key={h}>
-              <TooltipTrigger asChild>
-                <div
-                  className={cn("h-6 w-full rounded-sm", v > 0 && HEAT_CLASSES[heatLevel(v, hourMax)])}
-                />
-              </TooltipTrigger>
-              <TooltipContent side="top" className="text-xs">
-                {t("core.stats.hourTooltip", { hour: h, count: v })}
-              </TooltipContent>
-            </UITooltip>
-          ))}
+        {/* 24 格在窄屏会被压成竖线：给最小宽度并允许横向滚动（.scroll-x-container 见 index.css） */}
+        <div className="scroll-x-container">
+          <div className="grid min-w-[288px] grid-cols-24 gap-0.5">
+            {data.byHour.map((v, h) => (
+              <UITooltip key={h}>
+                <TooltipTrigger asChild>
+                  <div
+                    className={cn("h-6 w-full rounded-sm", v > 0 && HEAT_CLASSES[heatLevel(v, hourMax)])}
+                  />
+                </TooltipTrigger>
+                <TooltipContent side="top" className="text-xs">
+                  {t("core.stats.hourTooltip", { hour: h, count: v })}
+                </TooltipContent>
+              </UITooltip>
+            ))}
+          </div>
         </div>
         <div className="mt-0.5 flex justify-between text-[9px] text-muted-foreground">
           <span>{t("core.stats.hourLabel", { hour: 0 })}</span>
@@ -602,15 +609,20 @@ function CourseWidget({ id, data, enabled }: { id: string; data: StatsSummary | 
       const minuteKey = t("core.stats.chartMinutes")
       const chart = data.daily.map((d) => ({ name: d.date.slice(5), [minuteKey]: Math.round(d.seconds / 60) }))
       return (
-        <ResponsiveContainer width="100%" height={220}>
-          <BarChart data={chart} margin={{ top: 4, right: 4, left: -24, bottom: 0 }}>
-            <CartesianGrid strokeDasharray="3 3" vertical={false} />
-            <XAxis dataKey="name" tick={{ fontSize: 10 }} />
-            <YAxis tick={{ fontSize: 10 }} allowDecimals={false} />
-            <Tooltip cursor={{ fill: "var(--muted)" }} />
-            <Bar dataKey={minuteKey} fill="var(--primary)" radius={[4, 4, 0, 0]} />
-          </BarChart>
-        </ResponsiveContainer>
+        // 窄屏：给图表一个最小宽度并允许横向滚动，避免日期轴被压成一团
+        <div className="scroll-x-container">
+          <div className="min-w-[320px]">
+            <ResponsiveContainer width="100%" height={220}>
+              <BarChart data={chart} margin={{ top: 4, right: 4, left: -24, bottom: 0 }}>
+                <CartesianGrid strokeDasharray="3 3" vertical={false} />
+                <XAxis dataKey="name" tick={{ fontSize: 10 }} interval="preserveStartEnd" minTickGap={8} />
+                <YAxis tick={{ fontSize: 10 }} allowDecimals={false} width={40} />
+                <Tooltip cursor={{ fill: "var(--muted)" }} />
+                <Bar dataKey={minuteKey} fill="var(--primary)" radius={[4, 4, 0, 0]} />
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        </div>
       )
     }
     case "perCourse": {
@@ -620,7 +632,7 @@ function CourseWidget({ id, data, enabled }: { id: string; data: StatsSummary | 
           {data.perCollection.length === 0 && <p className="text-sm text-muted-foreground">{t("core.stats.noStudyRecords")}</p>}
           {data.perCollection.map((p) => (
             <div key={p.collectionId} className="flex items-center gap-2 text-sm">
-              <span className="w-28 truncate" title={p.name}>
+              <span className="w-20 shrink-0 truncate sm:w-28" title={p.name}>
                 {p.name || `${p.collectionId.slice(0, 8)}…`}
               </span>
               <div className="h-2 flex-1 rounded bg-muted">

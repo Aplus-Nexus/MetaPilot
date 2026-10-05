@@ -52,7 +52,7 @@ export function NaturalCardsView({
 }) {
   if (entries.length === 0) return null
   return (
-    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 lg:grid-cols-3">
       {entries.map((e) => (
         <Card
           key={e.id}
@@ -80,7 +80,7 @@ export function NaturalCardsView({
                 }
               }}
               className={cn(
-                "absolute left-2.5 top-2.5 z-20 flex size-5 cursor-pointer items-center justify-center rounded border bg-background/90 shadow-sm transition-colors",
+                "absolute left-2.5 top-2.5 z-20 flex size-7 cursor-pointer items-center justify-center rounded border bg-background/90 shadow-sm transition-colors sm:size-5",
                 selected.has(e.id)
                   ? "border-primary bg-primary text-primary-foreground"
                   : "border-border text-transparent group-hover:border-primary/60",
@@ -186,7 +186,7 @@ export function FileManagerView({
           }
         }}
         className={cn(
-          "absolute left-1.5 top-1.5 z-10 flex size-5 cursor-pointer items-center justify-center rounded border bg-background/90 shadow-sm transition-colors",
+          "absolute left-1.5 top-1.5 z-10 flex size-7 cursor-pointer items-center justify-center rounded border bg-background/90 shadow-sm transition-colors sm:size-5",
           checked ? "border-primary bg-primary text-primary-foreground" : "border-border text-transparent group-hover:border-primary/60",
         )}
       >
@@ -196,28 +196,28 @@ export function FileManagerView({
   }
 
   return (
-    <div className="min-h-[calc(100vh-240px)] overflow-hidden rounded-lg border">
+    <div className="min-h-[calc(100vh-240px)] supports-[height:100dvh]:min-h-[calc(100dvh-240px)] overflow-hidden rounded-lg border">
       <div className="flex min-w-0 flex-1 flex-col">
         {/* 工具栏：面包屑 + 搜索/视图切换/批量选择/刷新/新建文件夹 */}
         <div className="flex flex-wrap items-center gap-2 border-b px-3 py-2">
-          <div className="flex min-w-0 items-center gap-0.5 text-sm">{breadcrumbs}</div>
-          <div className="ml-auto flex items-center gap-1.5">
-            <div className="relative">
+          <div className="flex min-w-0 flex-wrap items-center gap-0.5 text-sm">{breadcrumbs}</div>
+          <div className="ml-auto flex min-w-0 flex-wrap items-center gap-1.5">
+            <div className="relative min-w-0 flex-1 sm:flex-none">
               <Search className="absolute left-2 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
               <Input
                 value={search}
                 onChange={(e) => onSearch(e.target.value)}
                 placeholder={t("symlink.searchPlaceholder")}
-                className="h-8 w-40 pl-7 text-xs"
+                className="h-11 w-full pl-7 text-base sm:h-8 sm:w-40 sm:text-xs"
               />
             </div>
             {!natural && (
-              <div className="flex items-center rounded-md border">
+              <div className="flex shrink-0 items-center rounded-md border">
                 <button
                   type="button"
                   onClick={() => onViewChange("grid")}
                   className={cn(
-                    "rounded-l-md p-1.5",
+                    "flex size-11 items-center justify-center rounded-l-md p-1.5 sm:size-auto",
                     view === "grid" ? "bg-accent text-accent-foreground" : "text-muted-foreground hover:text-foreground",
                   )}
                   title={t("symlink.gridView")}
@@ -228,7 +228,7 @@ export function FileManagerView({
                   type="button"
                   onClick={() => onViewChange("list")}
                   className={cn(
-                    "rounded-r-md p-1.5",
+                    "flex size-11 items-center justify-center rounded-r-md p-1.5 sm:size-auto",
                     view === "list" ? "bg-accent text-accent-foreground" : "text-muted-foreground hover:text-foreground",
                   )}
                   title={t("symlink.listView")}
@@ -238,24 +238,24 @@ export function FileManagerView({
               </div>
             )}
             {onEnterSelection && !selectionMode && (
-              <Button variant="outline" size="sm" className="h-8" onClick={onEnterSelection}>
+              <Button variant="outline" size="sm" className="h-11 sm:h-8" onClick={onEnterSelection}>
                 <CheckSquare className="size-3.5" />
                 {t("core.library.bulkSelect")}
               </Button>
             )}
             {onExitSelection && selectionMode && (
-              <Button variant="outline" size="sm" className="h-8" onClick={onExitSelection}>
+              <Button variant="outline" size="sm" className="h-11 sm:h-8" onClick={onExitSelection}>
                 <X className="size-3.5" />
                 {t("core.library.exitSelection")}
               </Button>
             )}
-            <Button variant="ghost" size="sm" className="h-8 w-8 p-0" onClick={onRefresh} title={t("common.refresh")}>
+            <Button variant="ghost" size="sm" className="h-11 w-11 p-0 sm:h-8 sm:w-8" onClick={onRefresh} title={t("common.refresh")}>
               <RefreshCw className="size-3.5" />
             </Button>
             {!selectionMode && createActions && createActions.length > 0 && (
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
-                  <Button variant="outline" size="sm" className="h-8">
+                  <Button variant="outline" size="sm" className="h-11 sm:h-8">
                     <Plus className="size-3.5" />
                     {t("common.create")}
                   </Button>
@@ -289,7 +289,7 @@ export function FileManagerView({
               onToggleSelect={onToggleSelect}
             />
           ) : view === "grid" ? (
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 lg:grid-cols-3">
               {filtered.map((e) => (
                 <div
                   key={e.id}
@@ -306,7 +306,7 @@ export function FileManagerView({
                     className="flex w-full flex-col items-center gap-2 text-center"
                   >
                     <span className="flex h-8 items-center">{e.icon ?? (e.type === "folder" ? <Folder className="size-8 text-primary" /> : null)}</span>
-                    <span className="line-clamp-2 w-full break-all text-xs font-medium">{e.name}</span>
+                    <span className="line-clamp-2 w-full break-words text-xs font-medium">{e.name}</span>
                     {e.badge}
                     {e.type === "file" && e.tail}
                   </button>
@@ -320,7 +320,7 @@ export function FileManagerView({
                   key={e.id}
                   onContextMenu={onContextMenu ? (ev) => onContextMenu(ev, e) : undefined}
                   className={cn(
-                    "group flex items-center gap-3 rounded-lg border px-4 py-3 text-sm hover:bg-accent/40",
+                    "group flex min-h-11 flex-wrap items-center gap-3 rounded-lg border px-3 py-3 text-sm hover:bg-accent/40 sm:flex-nowrap sm:px-4",
                     selectionMode && selected.has(e.id) && "border-primary bg-primary/5",
                   )}
                 >
@@ -328,7 +328,7 @@ export function FileManagerView({
                   <button
                     type="button"
                     onClick={() => (selectionMode ? onToggleSelect?.(e.id) : onOpen(e.id))}
-                    className="flex min-w-0 flex-1 items-center gap-2 text-left"
+                    className="flex min-h-11 min-w-0 flex-1 items-center gap-2 text-left sm:min-h-0"
                   >
                     {e.icon ?? (e.type === "folder" ? <Folder className="size-4 shrink-0 text-primary" /> : null)}
                     <span className="truncate font-medium">{e.name}</span>

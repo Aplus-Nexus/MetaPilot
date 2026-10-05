@@ -60,8 +60,8 @@ function DocBlock({
 
   return (
     <Collapsible open={open} onOpenChange={setOpen}>
-      <CollapsibleTrigger className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm font-medium hover:bg-accent/60">
-        <ChevronDown className={cn("size-3.5 text-muted-foreground transition-transform", !open && "-rotate-90")} />
+      <CollapsibleTrigger className="flex min-h-11 w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm font-medium hover:bg-accent/60 sm:min-h-0">
+        <ChevronDown className={cn("size-3.5 shrink-0 text-muted-foreground transition-transform", !open && "-rotate-90")} />
         {docDone ? (
           <SectionRing done />
         ) : (
@@ -93,7 +93,8 @@ function DocBlock({
               ref={active ? activeRef : undefined}
               onMouseLeave={() => setArmedSid((v) => (v === sec.id ? null : v))}
               className={cn(
-                "flex items-center gap-2 rounded-md px-2 py-1.5 text-[13px] transition-colors",
+                // 窄屏：整行可点且 ≥44px 高（进度圆圈按钮也放大触达）；≥sm 回到紧凑密度
+                "flex items-center gap-2 rounded-md px-2 py-2 text-[13px] transition-colors sm:py-1.5",
                 active
                   ? "bg-primary/10 font-medium text-primary"
                   : "text-muted-foreground hover:bg-accent/60 hover:text-foreground",
@@ -119,7 +120,7 @@ function DocBlock({
                         setArmedSid(sec.id)
                       }
                     }}
-                    className="shrink-0 rounded-full p-0.5 transition-colors hover:bg-accent focus-visible:outline-none"
+                    className="flex min-h-11 shrink-0 items-center justify-center rounded-full p-1.5 transition-colors hover:bg-accent focus-visible:outline-none sm:min-h-0 sm:p-0.5"
                   >
                     {done ? (
                       <SectionRing done />
@@ -138,7 +139,7 @@ function DocBlock({
               <button
                 type="button"
                 onClick={() => onNavigate(sec.id)}
-                className="flex min-w-0 flex-1 items-center gap-2 text-left"
+                className="flex min-h-11 min-w-0 flex-1 items-center gap-2 text-left sm:min-h-0"
               >
                 <span className="min-w-0 flex-1 truncate">{sec.name}</span>
                 {sec.refDocId && <Badge variant="outline" className="text-[10px]">{t("core.learn.ref")}</Badge>}
@@ -181,8 +182,8 @@ function FolderBlock({
 
   return (
     <Collapsible open={open} onOpenChange={setOpen}>
-      <CollapsibleTrigger className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm font-medium hover:bg-accent/60">
-        <ChevronDown className="size-3.5 text-muted-foreground transition-transform [&[data-state=closed]]:-rotate-90" />
+      <CollapsibleTrigger className="flex min-h-11 w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm font-medium hover:bg-accent/60 sm:min-h-0">
+        <ChevronDown className="size-3.5 shrink-0 text-muted-foreground transition-transform [&[data-state=closed]]:-rotate-90" />
         <FolderIcon className="size-3.5 shrink-0 text-primary" />
         <span className="min-w-0 flex-1 truncate">{node.name}</span>
       </CollapsibleTrigger>

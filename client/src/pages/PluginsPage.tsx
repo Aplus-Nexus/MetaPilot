@@ -103,22 +103,26 @@ export default function PluginsPage() {
   }
 
   return (
-    <div className="mx-auto max-w-3xl space-y-6 px-6 py-8">
-      <div>
+    <div className="mx-auto max-w-3xl space-y-6 px-4 py-6 sm:px-6 sm:py-8">
+      <div className="min-w-0">
         <h1 className="flex items-center gap-2 text-2xl font-semibold">
-          <Puzzle className="size-6 text-primary" />
+          <Puzzle className="size-6 shrink-0 text-primary" />
           {t("sys.plugins.title")}
         </h1>
-        <p className="mt-1 text-sm text-muted-foreground">
+        <p className="mt-1 text-sm break-words text-muted-foreground">
           {t("sys.plugins.headerPrefix")}
-          <code className="rounded bg-muted px-1">backend/plugins/</code> {t("sys.plugins.headerSuffix")}
+          <code className="break-all rounded bg-muted px-1">backend/plugins/</code> {t("sys.plugins.headerSuffix")}
         </p>
       </div>
 
       <Tabs defaultValue="local">
-        <TabsList>
-          <TabsTrigger value="local">{t("sys.plugins.tabLocal")}</TabsTrigger>
-          <TabsTrigger value="store">{t("sys.plugins.tabStore")}</TabsTrigger>
+        <TabsList className="w-full sm:w-auto">
+          <TabsTrigger value="local" className="min-h-11 flex-1 sm:flex-none">
+            {t("sys.plugins.tabLocal")}
+          </TabsTrigger>
+          <TabsTrigger value="store" className="min-h-11 flex-1 sm:flex-none">
+            {t("sys.plugins.tabStore")}
+          </TabsTrigger>
         </TabsList>
 
         <TabsContent value="local" className="space-y-6">
@@ -131,7 +135,7 @@ export default function PluginsPage() {
             <Button
               variant={tagFilter === null ? "secondary" : "outline"}
               size="sm"
-              className="h-7 px-2.5 text-xs"
+              className="h-9 px-2.5 text-xs"
               onClick={() => setTagFilter(null)}
             >
               {t("common.all")}
@@ -141,7 +145,7 @@ export default function PluginsPage() {
                 key={t}
                 variant={tagFilter === t ? "secondary" : "outline"}
                 size="sm"
-                className="h-7 px-2.5 text-xs"
+                className="h-9 px-2.5 text-xs"
                 onClick={() => setTagFilter(tagFilter === t ? null : t)}
               >
                 {t}
@@ -173,25 +177,27 @@ export default function PluginsPage() {
                       const features = p.features ?? []
                       return (
                         <Card key={p.id}>
-                          <CardHeader className="flex-row items-center justify-between gap-4">
-                            <div className="flex items-center gap-3">
-                              <span className="flex size-9 items-center justify-center rounded-lg bg-primary/10 text-primary">
+                          {/* 窄屏：标题区与操作区纵向堆叠并允许换行，
+                              否则「更新历史 / 删除 / 开关」会被挤出卡片宽度 */}
+                          <CardHeader className="flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+                            <div className="flex min-w-0 items-center gap-3">
+                              <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
                                 <Icon className="size-5" />
                               </span>
-                              <div>
-                                <CardTitle className="flex items-center gap-2 text-base">
-                                  {p.name}
-                                  <Badge variant="outline">v{p.version}</Badge>
+                              <div className="min-w-0">
+                                <CardTitle className="flex flex-wrap items-center gap-2 text-base">
+                                  <span className="min-w-0 break-words">{p.name}</span>
+                                  <Badge variant="outline" className="shrink-0">v{p.version}</Badge>
                                   {p.author && (
                                     <span className="text-xs font-normal text-muted-foreground">{p.author}</span>
                                   )}
                                 </CardTitle>
-                                <p className="text-xs text-muted-foreground">{t("sys.plugins.idLabel")} {p.id}</p>
+                                <p className="text-xs break-all text-muted-foreground">{t("sys.plugins.idLabel")} {p.id}</p>
                               </div>
                             </div>
-                            <div className="flex items-center gap-2">
+                            <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:shrink-0">
                               {p.changelog && p.changelog.length > 0 && (
-                                <Button variant="outline" size="sm" onClick={() => setChangelogFor(p)}>
+                                <Button variant="outline" size="sm" className="h-11 sm:h-8" onClick={() => setChangelogFor(p)}>
                                   <History className="size-3.5" />
                                   {t("sys.plugins.changelogBtn")}
                                 </Button>
@@ -200,7 +206,7 @@ export default function PluginsPage() {
                                 <Button
                                   variant="ghost"
                                   size="sm"
-                                  className="text-muted-foreground hover:text-destructive"
+                                  className="h-11 text-muted-foreground hover:text-destructive sm:h-8"
                                   onClick={() => remove(p.id, p.name)}
                                 >
                                   <Trash2 className="size-4" />
@@ -218,14 +224,14 @@ export default function PluginsPage() {
                             </div>
                           </CardHeader>
                           <CardContent className="space-y-2">
-                            <p className="text-sm text-muted-foreground">{p.description}</p>
+                            <p className="text-sm break-words text-muted-foreground">{p.description}</p>
                             {p.tags && p.tags.length > 0 && (
                               <div className="flex flex-wrap gap-1.5">
                                 {p.tags.map((t) => (
                                   <button
                                     key={t}
                                     className={cn(
-                                      "rounded-full border px-2 py-0.5 text-xs transition-colors",
+                                      "min-h-9 rounded-full border px-2 py-0.5 text-xs transition-colors",
                                       tagFilter === t
                                         ? "border-primary bg-primary/10 text-primary"
                                         : "border-border text-muted-foreground hover:border-primary/50 hover:text-primary",
@@ -315,7 +321,7 @@ function ChangelogDialog({ plugin, onClose }: { plugin: PluginInfo | null; onClo
                       </Badge>
                       {c.date && <span className="text-xs text-muted-foreground">{c.date}</span>}
                     </div>
-                    <p className="mt-1 text-sm text-muted-foreground">{c.summary}</p>
+                    <p className="mt-1 text-sm break-words text-muted-foreground">{c.summary}</p>
                   </li>
                 )
               })}

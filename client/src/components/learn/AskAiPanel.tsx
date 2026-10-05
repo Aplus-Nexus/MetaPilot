@@ -50,9 +50,11 @@ export function AskAiPanel() {
   }
 
   return (
-    <div className="fixed bottom-4 left-4 z-40 flex flex-col items-start gap-2">
+    // 窄屏：贴左下会压住阅读页底部导航（上一/下一小节）与正文，
+    // 故抬高到导航之上并留出底部手势条；≥lg 保持原左下角悬浮位。
+    <div className="safe-bottom fixed bottom-20 left-3 z-40 flex flex-col items-start gap-2 lg:bottom-4 lg:left-4">
       {open && (
-        <div className="flex h-[min(520px,60vh)] w-[min(400px,calc(100vw-2rem))] flex-col overflow-hidden rounded-lg border bg-card shadow-2xl">
+        <div className="flex h-[min(520px,60vh)] w-[min(400px,calc(100vw-1.5rem))] flex-col overflow-hidden rounded-lg border bg-card shadow-2xl">
           {/* 标题栏 + 清空上下文 */}
           <div className="flex items-center gap-2 border-b px-3 py-2">
             <Sparkles className="size-4 shrink-0 text-primary" />
@@ -68,7 +70,7 @@ export function AskAiPanel() {
               <Eraser className="size-3.5" />
               {t("core.learn.clearContext")}
             </Button>
-            <Button variant="ghost" size="icon" className="size-7" onClick={closePanel} title={t("common.close")}>
+            <Button variant="ghost" size="icon" className="size-9 sm:size-7" onClick={closePanel} title={t("common.close")}>
               <X className="size-4" />
             </Button>
           </div>
@@ -131,7 +133,7 @@ export function AskAiPanel() {
               }}
               rows={2}
               placeholder={t("core.learn.askInputPlaceholder")}
-              className="max-h-32 min-h-[2.25rem] flex-1 resize-none rounded-md border bg-background px-3 py-1.5 text-sm outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring"
+              className="max-h-32 min-h-[2.25rem] flex-1 resize-none rounded-md border bg-background px-3 py-1.5 text-base outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring sm:text-sm"
             />
             <Button size="icon" className="size-9 shrink-0" onClick={send} disabled={asking || !input.trim()}>
               <Send className="size-4" />
@@ -141,7 +143,8 @@ export function AskAiPanel() {
       )}
 
       {/* 左下角按钮 */}
-      <Button variant="outline" size="sm" className="gap-1.5 shadow-md" onClick={toggle}>
+      /* 悬浮按钮：窄屏 ≥44px 触达 + 文字加大；≥lg 回到紧凑 sm 尺寸 */
+      <Button variant="outline" size="sm" className="h-11 gap-1.5 shadow-md sm:h-8" onClick={toggle}>
         <Sparkles className="size-4 text-primary" />
         {t("core.learn.askAi")}
       </Button>

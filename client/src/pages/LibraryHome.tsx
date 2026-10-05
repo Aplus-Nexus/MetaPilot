@@ -396,15 +396,17 @@ export default function LibraryHome() {
 
 
   return (
-    <div className="mx-auto flex max-w-6xl gap-6 px-4 py-6 sm:px-6">
-      {/* 左侧：开始入口 + 库列表 + 软链接 */}
-      <aside className="w-56 shrink-0">
+    <div className="mx-auto flex max-w-6xl flex-col gap-4 px-4 py-5 sm:px-6 sm:py-6 lg:flex-row lg:gap-6">
+      {/* 左侧：开始入口 + 库列表 + 软链接
+          窄屏（< lg）：由固定 w-56 的侧栏改为顶部全宽区块（纵向堆叠），
+          避免与右侧内容争抢 375px 宽度而产生横向滚动。 */}
+      <aside className="w-full shrink-0 lg:w-56">
         {/* 「开始」作为左栏的第一项：选中时右侧显示开始页，
             否则显示对应库的内容。这样左栏始终是唯一的导航来源。 */}
         <button
           onClick={() => setView2("start")}
           className={cn(
-            "mb-3 flex w-full items-center gap-2 rounded-lg border px-3 py-2.5 text-left transition-colors",
+            "mb-3 flex min-h-11 w-full items-center gap-2 rounded-lg border px-3 py-2.5 text-left transition-colors",
             view2 === "start"
               ? "border-primary bg-primary/10 text-primary"
               : "hover:border-primary/40 hover:bg-accent/60",
@@ -413,9 +415,9 @@ export default function LibraryHome() {
           <Sparkles className="size-4 shrink-0" />
           <span className="min-w-0 flex-1 truncate text-sm font-medium">{t("core.start.tab")}</span>
         </button>
-        <div className="mb-3 flex items-center justify-between">
-          <h2 className="text-sm font-semibold text-muted-foreground">{t("core.library.library")}</h2>
-          <div className="flex items-center gap-1">
+        <div className="mb-3 flex items-center justify-between gap-2">
+          <h2 className="min-w-0 truncate text-sm font-semibold text-muted-foreground">{t("core.library.library")}</h2>
+          <div className="flex shrink-0 items-center gap-1">
             <ImportDialog onImported={refresh} />
             <NewLibraryDialog onCreated={refresh} />
           </div>
@@ -431,7 +433,7 @@ export default function LibraryHome() {
               <div
                 key={lib.id}
                 className={cn(
-                  "group flex items-center gap-1 rounded-md px-2 py-1.5 transition-colors",
+                  "group flex min-h-11 items-center gap-1 rounded-md px-2 py-1.5 transition-colors",
                   lib.id === currentLibraryId
                     ? "bg-accent font-medium text-accent-foreground"
                     : "hover:bg-accent/60",
@@ -439,7 +441,7 @@ export default function LibraryHome() {
               >
                 <button
                   onClick={() => selectLibrary(lib.id)}
-                  className="flex min-w-0 flex-1 items-center gap-1.5 text-left text-sm"
+                  className="flex min-h-11 min-w-0 flex-1 items-center gap-1.5 text-left text-sm sm:min-h-0"
                 >
                   <span className="truncate">{lib.name}</span>
                   {lib.pinned && <Pin className="size-3 shrink-0 text-primary" aria-label={t("core.library.pinned")} />}
@@ -458,9 +460,11 @@ export default function LibraryHome() {
                     <button
                       type="button"
                       className={cn(
-                        "shrink-0 rounded p-0.5 text-muted-foreground transition-opacity hover:bg-accent",
-                        // 用 opacity 而非 display 切换：菜单打开时 trigger 保持占位，避免 Radix 定位漂移到左上角
-                        openMenuId === lib.id ? "opacity-100" : "opacity-0 group-hover:opacity-100 focus-visible:opacity-100",
+                        "flex size-11 shrink-0 items-center justify-center rounded p-2 text-muted-foreground transition-opacity hover:bg-accent sm:size-auto",
+                        // 触摸设备没有 hover：窄屏必须常显，否则库菜单永远点不到
+                        openMenuId === lib.id
+                          ? "opacity-100"
+                          : "opacity-0 focus-visible:opacity-100 group-hover:opacity-100 max-lg:opacity-100",
                       )}
                       aria-label={t("core.library.menuMore")}
                     >
@@ -530,7 +534,7 @@ export default function LibraryHome() {
             <button
               onClick={() => setMode("natural")}
               className={cn(
-                "flex items-center gap-1 rounded-l-md px-2.5 py-1.5 text-xs",
+                "flex min-h-11 items-center gap-1 rounded-l-md px-3 py-1.5 text-xs sm:min-h-0",
                 mode === "natural" ? "bg-accent font-medium text-accent-foreground" : "text-muted-foreground hover:text-foreground",
               )}
               title={t("core.library.modeNatural")}
@@ -546,7 +550,7 @@ export default function LibraryHome() {
                 setMode("manager")
               }}
               className={cn(
-                "flex items-center gap-1 rounded-r-md px-2.5 py-1.5 text-xs",
+                "flex min-h-11 items-center gap-1 rounded-r-md px-3 py-1.5 text-xs sm:min-h-0",
                 mode === "manager" ? "bg-accent font-medium text-accent-foreground" : "text-muted-foreground hover:text-foreground",
               )}
               title={t("core.library.modeManager")}
@@ -565,12 +569,13 @@ export default function LibraryHome() {
             {/* 库头：搜索 + 视图切换 */}
             <div className="mb-4 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <h1 className="text-xl font-semibold">{current?.name ?? t("nav.library")}</h1>
-                  <p className="text-sm text-muted-foreground">{current?.description}</p>
+                <div className="min-w-0">
+                  <h1 className="text-xl font-semibold break-words">{current?.name ?? t("nav.library")}</h1>
+                  <p className="text-sm break-words text-muted-foreground">{current?.description}</p>
                 </div>
                 {current && (
-                  <div className="flex items-center gap-2">
+                  // 窄屏按钮多：允许换行，否则整组会被挤出屏幕造成横向滚动
+                  <div className="flex flex-wrap items-center gap-2">
                     {selectionMode ? (
                       <>
                         <Badge variant="secondary">{t("core.library.bulkSelectedCount", { count: selected.size })}</Badge>
@@ -652,7 +657,7 @@ export default function LibraryHome() {
               </div>
               {current && (
                 <div className="flex items-center gap-2">
-                  <div className="relative flex-1">
+                  <div className="relative min-w-0 flex-1">
                     <Search className="absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
                     <Input
                       value={search}
@@ -661,11 +666,11 @@ export default function LibraryHome() {
                       className="pl-8"
                     />
                   </div>
-                  <div className="flex items-center rounded-md border">
+                  <div className="flex shrink-0 items-center rounded-md border">
                     <button
                       onClick={() => setView("grid")}
                       className={cn(
-                        "rounded-l-md p-1.5",
+                        "flex size-11 items-center justify-center rounded-l-md p-1.5 sm:size-auto",
                         view === "grid" ? "bg-accent text-accent-foreground" : "text-muted-foreground hover:text-foreground",
                       )}
                       title={t("core.library.gridView")}
@@ -675,7 +680,7 @@ export default function LibraryHome() {
                     <button
                       onClick={() => setView("list")}
                       className={cn(
-                        "rounded-r-md p-1.5",
+                        "flex size-11 items-center justify-center rounded-r-md p-1.5 sm:size-auto",
                         view === "list" ? "bg-accent text-accent-foreground" : "text-muted-foreground hover:text-foreground",
                       )}
                       title={t("core.library.listView")}
@@ -690,7 +695,7 @@ export default function LibraryHome() {
             {current ? (
               filteredCollections.length > 0 ? (
                 view === "grid" ? (
-                  <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 lg:grid-cols-3">
                     {filteredCollections.map((col) => {
                       const isFolder = col.kind === "folder"
                       const meta = kindMeta[col.kind]
@@ -715,7 +720,7 @@ export default function LibraryHome() {
                                         key={a.id}
                                         role="button"
                                         tabIndex={0}
-                                        className="inline-flex h-6 cursor-pointer select-none items-center gap-1 rounded-md px-1.5 text-xs text-muted-foreground hover:text-primary focus-visible:outline-none"
+                                        className="inline-flex min-h-11 cursor-pointer select-none items-center gap-1 rounded-md px-1.5 text-xs text-muted-foreground hover:text-primary focus-visible:outline-none sm:min-h-0 sm:h-6"
                                         onClick={(e) => {
                                           e.preventDefault()
                                           e.stopPropagation()
@@ -772,7 +777,7 @@ export default function LibraryHome() {
                                 }
                               }}
                               className={cn(
-                                "absolute left-2.5 top-2.5 z-20 flex size-5 cursor-pointer items-center justify-center rounded border bg-background/90 shadow-sm transition-colors",
+                                "absolute left-2.5 top-2.5 z-20 flex size-7 cursor-pointer items-center justify-center rounded border bg-background/90 shadow-sm transition-colors sm:size-5",
                                 checked
                                   ? "border-primary bg-primary text-primary-foreground"
                                   : "border-border text-transparent group-hover:border-primary/60",
@@ -820,7 +825,7 @@ export default function LibraryHome() {
                       const row = (
                         <div
                           className={cn(
-                            "flex items-center gap-3 rounded-lg border px-4 py-3 text-sm transition-colors hover:bg-accent/40",
+                            "flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border px-3 py-3 text-sm transition-colors hover:bg-accent/40 sm:flex-nowrap sm:px-4",
                             checked && "border-primary bg-primary/5",
                           )}
                         >
@@ -828,14 +833,14 @@ export default function LibraryHome() {
                           <span className="min-w-0 flex-1 truncate font-medium">
                             {col.name}
                           </span>
-                          <Badge variant="secondary">
+                          <Badge variant="secondary" className="shrink-0">
                             {isFolder ? t("core.library.folder") : t(meta?.labelKey ?? "core.library.kindNote")}
                           </Badge>
                           <span className="shrink-0 text-xs text-muted-foreground">
                             {isFolder ? "" : t(meta?.unitLabelKey ?? "core.library.unitDoc")}
                           </span>
                           {convertActions.length > 0 && (
-                            <span className="flex shrink-0 items-center gap-0.5">
+                            <span className="flex shrink-0 flex-wrap items-center gap-0.5">
                               {convertActions.map((a) => {
                                 const CvtIcon = actionIcon(a.convertIcon)
                                 return (
@@ -843,7 +848,7 @@ export default function LibraryHome() {
                                     key={a.id}
                                     role="button"
                                     tabIndex={0}
-                                    className="inline-flex h-6 cursor-pointer select-none items-center gap-1 rounded-md px-1.5 text-xs text-muted-foreground hover:text-primary focus-visible:outline-none"
+                                    className="inline-flex min-h-11 cursor-pointer select-none items-center gap-1 rounded-md px-1.5 text-xs text-muted-foreground hover:text-primary focus-visible:outline-none sm:min-h-0 sm:h-6"
                                     onClick={(e) => {
                                       e.preventDefault()
                                       e.stopPropagation()
@@ -890,7 +895,7 @@ export default function LibraryHome() {
                                 }
                               }}
                               className={cn(
-                                "absolute left-1.5 top-1/2 z-20 flex size-5 -translate-y-1/2 cursor-pointer items-center justify-center rounded border bg-background/90 shadow-sm transition-colors",
+                                "absolute left-1.5 top-1/2 z-20 flex size-7 -translate-y-1/2 cursor-pointer items-center justify-center rounded border bg-background/90 shadow-sm transition-colors sm:size-5",
                                 checked
                                   ? "border-primary bg-primary text-primary-foreground"
                                   : "border-border text-transparent group-hover:border-primary/60",

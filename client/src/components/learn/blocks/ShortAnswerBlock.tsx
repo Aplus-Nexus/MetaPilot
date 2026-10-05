@@ -88,11 +88,11 @@ export function ShortAnswerBlock({ block }: Props) {
     <div
       ref={q.setEl}
       tabIndex={-1}
-      className="relative rounded-lg border bg-card p-5 outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      className="relative rounded-lg border bg-card p-4 outline-none focus-visible:ring-2 focus-visible:ring-ring sm:p-5"
     >
       <CountdownBanner q={q} />
-      <div className="mb-3 flex items-center justify-between">
-        <p className="font-medium">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <p className="min-w-0 font-medium break-words">
           {t("core.learn.shortAnswer")}
           {block.question && !hidden && <span className="ml-2">{block.question}</span>}
         </p>
@@ -132,7 +132,7 @@ export function ShortAnswerBlock({ block }: Props) {
         </p>
       )}
       <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex min-w-0 items-center gap-3">
+        <div className="flex min-w-0 flex-wrap items-center gap-3">
           {result && (
             <Badge variant={result.isCorrect ? "success" : "destructive"}>
               {t("core.learn.accuracy", { score: result.score })}
@@ -150,7 +150,7 @@ export function ShortAnswerBlock({ block }: Props) {
         <Button
           onClick={submit}
           disabled={grading || locked || !answer.trim()}
-          className="gap-2 px-8 font-medium"
+          className="h-11 w-full gap-2 px-6 font-medium sm:h-9 sm:w-auto sm:px-8"
         >
           {grading ? <Loader2 className="size-4 animate-spin" /> : <Send className="size-4" />}
           {t("core.learn.submitGrade")}
@@ -158,13 +158,13 @@ export function ShortAnswerBlock({ block }: Props) {
       </div>
       <TimedLockNotice q={q} />
       {result?.feedback && (
-        <div className="mt-3 rounded-md bg-muted px-3 py-2 text-sm">
+        <div className="mt-3 rounded-md bg-muted px-3 py-2 text-sm break-words">
           <span className="font-medium">{t("core.learn.aiFeedback")}</span>
           {result.feedback}
         </div>
       )}
       {block.explanation && !result && !hidden && (
-        <p className="mt-2 rounded-md bg-muted px-3 py-2 text-sm text-muted-foreground">{t("core.learn.hint", { text: block.explanation })}</p>
+        <p className="mt-2 rounded-md bg-muted px-3 py-2 text-sm break-words text-muted-foreground">{t("core.learn.hint", { text: block.explanation })}</p>
       )}
     </div>
   )

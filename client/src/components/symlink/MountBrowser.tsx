@@ -704,10 +704,13 @@ function MpfViewer({ mount, path }: { mount: SymlinkMount; path: string }) {
   }
 
   return (
-    <div className="flex min-h-[50vh]">
-      <aside className="w-56 shrink-0 overflow-y-auto border-r p-2">
+    <div className="flex min-h-[50vh] flex-col lg:flex-row">
+      {/* 窄屏（< lg）：大纲改为顶部区块并横向滚动，避免固定 224px 侧栏挤压正文 */}
+      <aside className="w-full shrink-0 overflow-x-auto overflow-y-auto border-b p-2 lg:w-56 lg:overflow-x-visible lg:border-b-0 lg:border-r">
         <p className="mb-1 px-1 text-[11px] font-medium text-muted-foreground">{t("symlink.mpfDocOutline")}</p>
-        {(parsed.folders ?? []).filter(Boolean).map((f) => renderFolder(f, 0))}
+        <div className="min-w-max lg:min-w-0">
+          {(parsed.folders ?? []).filter(Boolean).map((f) => renderFolder(f, 0))}
+        </div>
       </aside>
       <div className="min-w-0 flex-1 overflow-y-auto p-4">
         {active ? (

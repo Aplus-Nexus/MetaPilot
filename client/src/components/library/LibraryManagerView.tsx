@@ -9,6 +9,7 @@ import { api, type Document, type Folder, type FolderItem, type FolderKindMeta, 
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
+import { cn } from "@/lib/utils"
 import { useDialogs } from "@/components/ui/dialog-provider"
 import { FileManagerView, FolderBadge, type ContentEntry } from "@/components/library/views"
 import {
@@ -182,7 +183,10 @@ export function LibraryManagerView({ libraryId, initialPathId }: { libraryId: st
       key="__root__"
       type="button"
       onClick={() => setPath([])}
-      className={path.length === 0 ? "shrink-0 font-medium text-primary" : "shrink-0 font-medium hover:underline"}
+      className={cn(
+        "min-h-11 shrink-0 py-1 font-medium sm:min-h-0",
+        path.length === 0 ? "text-primary" : "hover:underline",
+      )}
     >
       {lib.name}
     </button>,
@@ -192,9 +196,10 @@ export function LibraryManagerView({ libraryId, initialPathId }: { libraryId: st
         <button
           type="button"
           onClick={() => setPath(path.slice(0, i + 1))}
-          className={
-            i === path.length - 1 ? "font-medium text-primary" : "truncate text-foreground hover:underline"
-          }
+          className={cn(
+            "min-h-11 py-1 sm:min-h-0",
+            i === path.length - 1 ? "font-medium text-primary" : "truncate text-foreground hover:underline",
+          )}
         >
           {f.name}
         </button>
@@ -328,30 +333,30 @@ export function LibraryManagerView({ libraryId, initialPathId }: { libraryId: st
   const bulkBar = (
     <div className="flex flex-wrap items-center gap-2 border-b bg-muted/50 px-3 py-2">
       <span className="text-sm font-medium">{t("core.library.bulkSelectedCount", { count: selected.size })}</span>
-      <Button variant="outline" size="sm" className="h-8" onClick={() => setSelected(new Set(visibleItems.map((i) => i.id)))}>
+      <Button variant="outline" size="sm" className="h-11 sm:h-8" onClick={() => setSelected(new Set(visibleItems.map((i) => i.id)))}>
         <CheckSquare className="size-3.5" />
         {t("core.library.selectAll")}
       </Button>
-      <span className="flex-1" />
-      <Button variant="outline" size="sm" className="h-8" disabled={selectedItems.length === 0} onClick={() => void ops.duplicate(selectedItems)}>
+      <span className="hidden flex-1 sm:block" />
+      <Button variant="outline" size="sm" className="h-11 sm:h-8" disabled={selectedItems.length === 0} onClick={() => void ops.duplicate(selectedItems)}>
         <Copy className="size-3.5" />
         {t("core.library.duplicate")}
       </Button>
-      <Button variant="outline" size="sm" className="h-8" disabled={selectedItems.length === 0} onClick={() => ops.move(selectedItems)}>
+      <Button variant="outline" size="sm" className="h-11 sm:h-8" disabled={selectedItems.length === 0} onClick={() => ops.move(selectedItems)}>
         <FolderInput className="size-3.5" />
         {t("core.library.move")}
       </Button>
       <Button
         variant="destructive"
         size="sm"
-        className="h-8"
+        className="h-11 sm:h-8"
         disabled={selectedItems.length === 0}
         onClick={() => void ops.remove(selectedItems)}
       >
         <Trash2 className="size-3.5" />
         {t("core.library.deleteSelected")}
       </Button>
-      <Button variant="ghost" size="sm" className="h-8" onClick={exitSelection}>
+      <Button variant="ghost" size="sm" className="h-11 sm:h-8" onClick={exitSelection}>
         <X className="size-3.5" />
         {t("core.library.exitSelection")}
       </Button>

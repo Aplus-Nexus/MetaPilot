@@ -31,7 +31,7 @@ export default function CopyPageButton() {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="icon" className="size-9" title={t("core.copyPage")}>
+        <Button variant="ghost" size="icon" className="size-11 sm:size-9" title={t("core.copyPage")}>
           <ClipboardCopy className="size-4" />
         </Button>
       </DropdownMenuTrigger>

@@ -136,7 +136,7 @@ export default function CoursePage() {
 
   if (!col) {
     return (
-      <div className="mx-auto max-w-4xl space-y-4 px-6 py-8">
+      <div className="mx-auto max-w-4xl space-y-4 px-4 py-6 sm:px-6 sm:py-8">
         <Skeleton className="h-10 w-64" />
         <Skeleton className="h-4 w-96" />
         <Skeleton className="h-24 w-full" />
@@ -145,7 +145,7 @@ export default function CoursePage() {
   }
 
   return (
-    <div className="mx-auto max-w-4xl px-6 py-8">
+    <div className="mx-auto max-w-4xl px-4 py-6 sm:px-6 sm:py-8">
       <Link to="/" className="mb-4 flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
         <ArrowLeft className="size-4" />
         {t("course.backToLibrary")}
