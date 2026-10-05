@@ -321,7 +321,10 @@ export function StartTab({
                 <Link
                   key={c.folder.id}
                   to={`/learn/${c.folder.id}/${p?.lastPosition?.sectionId}`}
-                  className="block"
+                  // min-w-0：grid/flex item 默认 min-width:auto，会被内容的
+                  // min-content 宽度顶开轨道。课程名较长时卡片会横向溢出、
+                  // 右侧被裁掉且页面无法横向滚动（390px 视口实测溢出 23px）。
+                  className="block min-w-0"
                 >
                   <Card className="h-full transition-shadow hover:shadow-md">
                     <CardHeader className="pb-2">
@@ -387,7 +390,8 @@ export function StartTab({
                       onOpenCollection(c.folder, c.libraryId)
                     }
                   }}
-                  className="h-full cursor-pointer transition-shadow hover:shadow-md"
+                  // min-w-0：同上，grid item 默认 min-width:auto 会被内容顶开轨道
+                  className="h-full min-w-0 cursor-pointer transition-shadow hover:shadow-md"
                 >
                   <CardHeader className="pb-2">
                     <CardTitle className="flex items-center gap-2 text-sm">

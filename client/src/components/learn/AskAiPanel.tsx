@@ -143,7 +143,7 @@ export function AskAiPanel() {
       )}
 
       {/* 左下角按钮 */}
-      /* 悬浮按钮：窄屏 ≥44px 触达 + 文字加大；≥lg 回到紧凑 sm 尺寸 */
+      {/* 悬浮按钮：窄屏 ≥44px 触达 + 文字加大；≥lg 回到紧凑 sm 尺寸 */}
       <Button variant="outline" size="sm" className="h-11 gap-1.5 shadow-md sm:h-8" onClick={toggle}>
         <Sparkles className="size-4 text-primary" />
         {t("core.learn.askAi")}

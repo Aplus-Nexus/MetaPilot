@@ -1,0 +1,1602 @@
+{
+  "mobile-library": {
+    "file": "D:\\Desktop\\Develop\\School_Project\\Aug26MetaPilot\\core\\docs\\screenshots\\mobile-library.png",
+    "path": "/",
+    "innerWidth": 390,
+    "innerHeight": 844,
+    "layoutWidth": 390,
+    "scrollbarPx": 0,
+    "docScrollWidth": 390,
+    "docClientWidth": 390,
+    "horizontalOverflow": false,
+    "headerHeight": 57,
+    "hamburger": {
+      "title": "打开菜单",
+      "w": 44,
+      "h": 44,
+      "visible": true
+    },
+    "desktopNavVisible": false,
+    "overflowing": [],
+    "smallTargets": [
+      {
+        "tag": "a",
+        "w": 103,
+        "h": 28,
+        "text": "MetaPilot"
+      }
+    ],
+    "pageProbe": {
+      "innerWidth": 390,
+      "innerHeight": 844,
+      "visualViewport": [
+        390,
+        844,
+        1
+      ],
+      "documentElement": {
+        "clientWidth": 390,
+        "scrollWidth": 390,
+        "rect": [
+          0,
+          0,
+          390,
+          4342
+        ]
+      },
+      "body": {
+        "clientWidth": 390,
+        "scrollWidth": 390,
+        "rect": [
+          0,
+          0,
+          390,
+          4342
+        ]
+      },
+      "dpr": 1,
+      "canScrollX": 0,
+      "scrollX": 0
+    },
+    "overflowChain": {
+      "layoutWidth": 390,
+      "htmlOverflowX": "visible",
+      "bodyOverflowX": "visible",
+      "bodyScrollWidth": 390,
+      "chain": [
+        {
+          "tag": "div",
+          "cls": "",
+          "w": 390,
+          "left": 0,
+          "right": 390,
+          "display": "block",
+          "flex": "0 1 auto",
+          "minWidth": "0px",
+          "width": "390px",
+          "overflowX": "visible",
+          "scrollW": 390,
+          "text": "打开菜单MetaPilot我的库使用教程统计AI 洞察插件设"
+        },
+        {
+          "tag": "body",
+          "cls": "",
+          "w": 390,
+          "left": 0,
+          "right": 390,
+          "display": "block",
+          "flex": "0 1 auto",
+          "minWidth": "0px",
+          "width": "390px",
+          "overflowX": "visible",
+          "scrollW": 390,
+          "text": "打开菜单MetaPilot我的库使用教程统计AI 洞察插件设"
+        }
+      ]
+    },
+    "deepestOverflow": {
+      "layoutWidth": 390,
+      "count": 0,
+      "elements": []
+    },
+    "overlaps": [],
+    "bottomBars": [],
+    "p3Targets": {
+      "brandLink": {
+        "text": "MetaPilot",
+        "w": 103,
+        "h": 28,
+        "rect": [
+          68,
+          14,
+          171,
+          42
+        ],
+        "paddingTop": "0px",
+        "paddingBottom": "0px",
+        "lineHeight": "24px"
+      },
+      "breadcrumbLink": null,
+      "allMainLinksTop200": []
+    },
+    "realHorizontalOverflow": false
+  },
+  "mobile-drawer": {
+    "file": "D:\\Desktop\\Develop\\School_Project\\Aug26MetaPilot\\core\\docs\\screenshots\\mobile-drawer.png",
+    "path": "/",
+    "innerWidth": 390,
+    "innerHeight": 844,
+    "layoutWidth": 390,
+    "scrollbarPx": 0,
+    "docScrollWidth": 390,
+    "docClientWidth": 390,
+    "horizontalOverflow": false,
+    "headerHeight": 57,
+    "hamburger": {
+      "title": "打开菜单",
+      "w": 44,
+      "h": 44,
+      "visible": true
+    },
+    "desktopNavVisible": false,
+    "overflowing": [],
+    "smallTargets": [
+      {
+        "tag": "a",
+        "w": 103,
+        "h": 28,
+        "text": "MetaPilot"
+      }
+    ],
+    "pageProbe": {
+      "drawer": {
+        "left": 0,
+        "right": 320,
+        "w": 320,
+        "h": 844
+      },
+      "itemCount": 6,
+      "minItemH": 44,
+      "items": [
+        {
+          "text": "我的库",
+          "w": 295,
+          "h": 44
+        },
+        {
+          "text": "使用教程",
+          "w": 295,
+          "h": 44
+        },
+        {
+          "text": "统计",
+          "w": 295,
+          "h": 44
+        },
+        {
+          "text": "AI 洞察",
+          "w": 295,
+          "h": 44
+        },
+        {
+          "text": "插件",
+          "w": 295,
+          "h": 44
+        },
+        {
+          "text": "设置",
+          "w": 295,
+          "h": 44
+        }
+      ]
+    },
+    "overlaps": [],
+    "bottomBars": [
+      {
+        "tag": "div",
+        "cls": "fixed inset-0 z-50 bg-black/50 data-[state=open]:animate-in data-[state=closed]:",
+        "position": "fixed",
+        "rect": [
+          0,
+          0,
+          390,
+          844
+        ],
+        "text": ""
+      },
+      {
+        "tag": "div",
+        "cls": "bg-background data-[state=open]:animate-in data-[state=closed]:animate-out fixed",
+        "position": "fixed",
+        "rect": [
+          0,
+          0,
+          320,
+          844
+        ],
+        "text": "导航[data-radix-scroll-area-view"
+      }
+    ],
+    "p3Targets": {
+      "brandLink": {
+        "text": "MetaPilot",
+        "w": 103,
+        "h": 28,
+        "rect": [
+          68,
+          14,
+          171,
+          42
+        ],
+        "paddingTop": "0px",
+        "paddingBottom": "0px",
+        "lineHeight": "24px"
+      },
+      "breadcrumbLink": null,
+      "allMainLinksTop200": []
+    },
+    "realHorizontalOverflow": false
+  },
+  "mobile-learn": {
+    "file": "D:\\Desktop\\Develop\\School_Project\\Aug26MetaPilot\\core\\docs\\screenshots\\mobile-learn.png",
+    "path": "/learn/befb98a067f3/d3b70d654dd8",
+    "innerWidth": 390,
+    "innerHeight": 844,
+    "layoutWidth": 390,
+    "scrollbarPx": 0,
+    "docScrollWidth": 390,
+    "docClientWidth": 390,
+    "horizontalOverflow": false,
+    "headerHeight": 57,
+    "hamburger": {
+      "title": "打开菜单",
+      "w": 44,
+      "h": 44,
+      "visible": true
+    },
+    "desktopNavVisible": false,
+    "overflowing": [],
+    "smallTargets": [
+      {
+        "tag": "a",
+        "w": 103,
+        "h": 28,
+        "text": "MetaPilot"
+      },
+      {
+        "tag": "a",
+        "w": 143,
+        "h": 20,
+        "text": "第1章 图像与数字化"
+      }
+    ],
+    "overlaps": [],
+    "bottomBars": [],
+    "p1Panel": {
+      "found": true,
+      "rect": [
+        12,
+        720,
+        87,
+        764,
+        75,
+        44
+      ],
+      "panelText": "问 AI",
+      "hasBareComment": false,
+      "ownTextNodes": [],
+      "children": [
+        {
+          "tag": "button",
+          "cls": "inline-flex items-center justify-center whitespace-nowrap te",
+          "rect": [
+            12,
+            720,
+            87,
+            764,
+            75,
+            44
+          ],
+          "text": "问 AI"
+        }
+      ],
+      "panelButtonCount": 1,
+      "redoButton": {
+        "rect": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "text": "重做本章节",
+        "insidePanel": false
+      },
+      "panelVsRedo": {
+        "w": 0,
+        "h": 0,
+        "area": 0,
+        "pctOfA": 0,
+        "pctOfB": 0
+      },
+      "contentCoveredPct": 1.4,
+      "coveredSamples": [],
+      "hitTests": [
+        {
+          "label": "panel左上内",
+          "x": 20,
+          "y": 726,
+          "topIsPanel": true,
+          "stack": [
+            {
+              "tag": "button",
+              "cls": "inline-flex items-center justify-center whitespace-nowrap text-sm font",
+              "pos": "static",
+              "z": "auto",
+              "text": "问 AI"
+            },
+            {
+              "tag": "div",
+              "cls": "safe-bottom fixed bottom-20 left-3 z-40 flex flex-col items-start gap-",
+              "pos": "fixed",
+              "z": "40",
+              "text": "问 AI"
+            },
+            {
+              "tag": "div",
+              "cls": "markdown-body rounded-lg border bg-card p-4 sm:p-5",
+              "pos": "static",
+              "z": "auto",
+              "text": "什么是数字图像\n数字图像是由**像素（pixel）**组"
+            }
+          ]
+        },
+        {
+          "label": "panel左下内",
+          "x": 20,
+          "y": 758,
+          "topIsPanel": true,
+          "stack": [
+            {
+              "tag": "button",
+              "cls": "inline-flex items-center justify-center whitespace-nowrap text-sm font",
+              "pos": "static",
+              "z": "auto",
+              "text": "问 AI"
+            },
+            {
+              "tag": "div",
+              "cls": "safe-bottom fixed bottom-20 left-3 z-40 flex flex-col items-start gap-",
+              "pos": "fixed",
+              "z": "40",
+              "text": "问 AI"
+            },
+            {
+              "tag": "div",
+              "cls": "markdown-body rounded-lg border bg-card p-4 sm:p-5",
+              "pos": "static",
+              "z": "auto",
+              "text": "什么是数字图像\n数字图像是由**像素（pixel）**组"
+            }
+          ]
+        },
+        {
+          "label": "panel中心",
+          "x": 50,
+          "y": 742,
+          "topIsPanel": true,
+          "stack": [
+            {
+              "tag": "button",
+              "cls": "inline-flex items-center justify-center whitespace-nowrap text-sm font",
+              "pos": "static",
+              "z": "auto",
+              "text": "问 AI"
+            },
+            {
+              "tag": "div",
+              "cls": "safe-bottom fixed bottom-20 left-3 z-40 flex flex-col items-start gap-",
+              "pos": "fixed",
+              "z": "40",
+              "text": "问 AI"
+            },
+            {
+              "tag": "blockquote",
+              "cls": "",
+              "pos": "static",
+              "z": "auto",
+              "text": "期末考点：灰度级 L 与位数 k 的关系：$L = 2^"
+            }
+          ]
+        },
+        {
+          "label": "panel右上内",
+          "x": 79,
+          "y": 728,
+          "topIsPanel": true,
+          "stack": [
+            {
+              "tag": "button",
+              "cls": "inline-flex items-center justify-center whitespace-nowrap text-sm font",
+              "pos": "static",
+              "z": "auto",
+              "text": "问 AI"
+            },
+            {
+              "tag": "div",
+              "cls": "safe-bottom fixed bottom-20 left-3 z-40 flex flex-col items-start gap-",
+              "pos": "fixed",
+              "z": "40",
+              "text": "问 AI"
+            },
+            {
+              "tag": "div",
+              "cls": "markdown-body rounded-lg border bg-card p-4 sm:p-5",
+              "pos": "static",
+              "z": "auto",
+              "text": "什么是数字图像\n数字图像是由**像素（pixel）**组"
+            }
+          ]
+        },
+        {
+          "label": "重做按钮中心",
+          "x": 0,
+          "y": 0,
+          "topIsPanel": false,
+          "stack": [
+            {
+              "tag": "div",
+              "cls": "flex h-14 items-center gap-2 px-4 sm:gap-6 sm:px-6",
+              "pos": "static",
+              "z": "auto",
+              "text": "打开菜单MetaPilot我的库使用教程统计AI 洞察插"
+            },
+            {
+              "tag": "header",
+              "cls": "app-header sticky top-0 z-40 border-b bg-background/95 backdrop-blur",
+              "pos": "sticky",
+              "z": "40",
+              "text": "打开菜单MetaPilot我的库使用教程统计AI 洞察插"
+            },
+            {
+              "tag": "div",
+              "cls": "app-shell flex min-h-screen flex-col",
+              "pos": "static",
+              "z": "auto",
+              "text": "打开菜单MetaPilot我的库使用教程统计AI 洞察插"
+            }
+          ]
+        }
+      ]
+    },
+    "p3Targets": {
+      "brandLink": {
+        "text": "MetaPilot",
+        "w": 103,
+        "h": 28,
+        "rect": [
+          68,
+          14,
+          171,
+          42
+        ],
+        "paddingTop": "0px",
+        "paddingBottom": "0px",
+        "lineHeight": "24px"
+      },
+      "breadcrumbLink": {
+        "text": "第1章 图像与数字化",
+        "w": 143,
+        "h": 20,
+        "rect": [
+          60,
+          77,
+          203,
+          97
+        ],
+        "cls": "flex min-w-0 items-center gap-1 text-sm text-muted-foregroun"
+      },
+      "allMainLinksTop200": [
+        {
+          "text": "第1章 图像与数字化",
+          "w": 143,
+          "h": 20,
+          "rect": [
+            60,
+            77,
+            203,
+            97
+          ]
+        }
+      ]
+    },
+    "realHorizontalOverflow": false,
+    "focusPoints": {
+      "195,640": [
+        {
+          "tag": "strong",
+          "cls": "",
+          "pos": "static",
+          "z": "auto",
+          "rect": [
+            145,
+            634,
+            217,
+            655
+          ],
+          "text": "8-bit 图像"
+        },
+        {
+          "tag": "li",
+          "cls": "",
+          "pos": "static",
+          "z": "auto",
+          "rect": [
+            53,
+            603,
+            357,
+            660
+          ],
+          "text": "灰度级通常用 8 位表示（0~255，即 256 级），这就是 8-bit 图像"
+        },
+        {
+          "tag": "ul",
+          "cls": "",
+          "pos": "static",
+          "z": "auto",
+          "rect": [
+            33,
+            541,
+            357,
+            722
+          ],
+          "text": "一张 $M \\times N$ 的图像 = $M$ 行 $N$ 列的矩阵\n灰度级通常用 8 位表示（0~255，即 25"
+        },
+        {
+          "tag": "div",
+          "cls": "markdown-body rounded-lg border bg-card p-4 sm:p-5",
+          "pos": "static",
+          "z": "auto",
+          "rect": [
+            16,
+            360,
+            374,
+            1008
+          ],
+          "text": "什么是数字图像\n数字图像是由**像素（pixel）**组成的二维矩阵。每个像素是一个采样点，其值表示该点的亮度（灰度）。"
+        },
+        {
+          "tag": "div",
+          "cls": "space-y-6",
+          "pos": "static",
+          "z": "auto",
+          "rect": [
+            16,
+            226,
+            374,
+            1742
+          ],
+          "text": "本节已答 0 / 2 题0%重做本章节什么是数字图像\n数字图像是由**像素（pixel）**组成的二维矩阵。每个像素是一"
+        },
+        {
+          "tag": "article",
+          "cls": "mx-auto space-y-5 px-4 py-5 sm:space-y-6 sm:px-6 sm:py-6 max-w-3xl",
+          "pos": "static",
+          "z": "auto",
+          "rect": [
+            0,
+            118,
+            390,
+            1762
+          ],
+          "text": "第1章 图像与数字化1.1 什么是数字图像1 / 25 个知识点本节已答 0 / 2 题0%重做本章节什么是数字图像\n数"
+        },
+        {
+          "tag": "div",
+          "cls": "",
+          "pos": "static",
+          "z": "auto",
+          "rect": [
+            0,
+            118,
+            390,
+            1762
+          ],
+          "text": "第1章 图像与数字化1.1 什么是数字图像1 / 25 个知识点本节已答 0 / 2 题0%重做本章节什么是数字图像\n数"
+        },
+        {
+          "tag": "div",
+          "cls": "focus-visible:ring-ring/50 size-full rounded-[inherit] transition-[color,box-shadow] outli",
+          "pos": "static",
+          "z": "auto",
+          "rect": [
+            0,
+            118,
+            390,
+            784
+          ],
+          "text": "第1章 图像与数字化1.1 什么是数字图像1 / 25 个知识点本节已答 0 / 2 题0%重做本章节什么是数字图像\n数"
+        }
+      ],
+      "195,660": [
+        {
+          "tag": "li",
+          "cls": "",
+          "pos": "static",
+          "z": "auto",
+          "rect": [
+            53,
+            603,
+            357,
+            660
+          ],
+          "text": "灰度级通常用 8 位表示（0~255，即 256 级），这就是 8-bit 图像"
+        },
+        {
+          "tag": "ul",
+          "cls": "",
+          "pos": "static",
+          "z": "auto",
+          "rect": [
+            33,
+            541,
+            357,
+            722
+          ],
+          "text": "一张 $M \\times N$ 的图像 = $M$ 行 $N$ 列的矩阵\n灰度级通常用 8 位表示（0~255，即 25"
+        },
+        {
+          "tag": "div",
+          "cls": "markdown-body rounded-lg border bg-card p-4 sm:p-5",
+          "pos": "static",
+          "z": "auto",
+          "rect": [
+            16,
+            360,
+            374,
+            1008
+          ],
+          "text": "什么是数字图像\n数字图像是由**像素（pixel）**组成的二维矩阵。每个像素是一个采样点，其值表示该点的亮度（灰度）。"
+        },
+        {
+          "tag": "div",
+          "cls": "space-y-6",
+          "pos": "static",
+          "z": "auto",
+          "rect": [
+            16,
+            226,
+            374,
+            1742
+          ],
+          "text": "本节已答 0 / 2 题0%重做本章节什么是数字图像\n数字图像是由**像素（pixel）**组成的二维矩阵。每个像素是一"
+        },
+        {
+          "tag": "article",
+          "cls": "mx-auto space-y-5 px-4 py-5 sm:space-y-6 sm:px-6 sm:py-6 max-w-3xl",
+          "pos": "static",
+          "z": "auto",
+          "rect": [
+            0,
+            118,
+            390,
+            1762
+          ],
+          "text": "第1章 图像与数字化1.1 什么是数字图像1 / 25 个知识点本节已答 0 / 2 题0%重做本章节什么是数字图像\n数"
+        },
+        {
+          "tag": "div",
+          "cls": "",
+          "pos": "static",
+          "z": "auto",
+          "rect": [
+            0,
+            118,
+            390,
+            1762
+          ],
+          "text": "第1章 图像与数字化1.1 什么是数字图像1 / 25 个知识点本节已答 0 / 2 题0%重做本章节什么是数字图像\n数"
+        },
+        {
+          "tag": "div",
+          "cls": "focus-visible:ring-ring/50 size-full rounded-[inherit] transition-[color,box-shadow] outli",
+          "pos": "static",
+          "z": "auto",
+          "rect": [
+            0,
+            118,
+            390,
+            784
+          ],
+          "text": "第1章 图像与数字化1.1 什么是数字图像1 / 25 个知识点本节已答 0 / 2 题0%重做本章节什么是数字图像\n数"
+        },
+        {
+          "tag": "div",
+          "cls": "relative min-h-0 flex-1",
+          "pos": "relative",
+          "z": "auto",
+          "rect": [
+            0,
+            118,
+            390,
+            784
+          ],
+          "text": "[data-radix-scroll-area-viewport]{scrollbar-width:none;-ms-o"
+        }
+      ],
+      "195,680": [
+        {
+          "tag": "li",
+          "cls": "",
+          "pos": "static",
+          "z": "auto",
+          "rect": [
+            53,
+            664,
+            357,
+            722
+          ],
+          "text": "二值图像只用 1 位（0/1）；16 位图像用于医学影像等需要高动态范围的场景"
+        },
+        {
+          "tag": "ul",
+          "cls": "",
+          "pos": "static",
+          "z": "auto",
+          "rect": [
+            33,
+            541,
+            357,
+            722
+          ],
+          "text": "一张 $M \\times N$ 的图像 = $M$ 行 $N$ 列的矩阵\n灰度级通常用 8 位表示（0~255，即 25"
+        },
+        {
+          "tag": "div",
+          "cls": "markdown-body rounded-lg border bg-card p-4 sm:p-5",
+          "pos": "static",
+          "z": "auto",
+          "rect": [
+            16,
+            360,
+            374,
+            1008
+          ],
+          "text": "什么是数字图像\n数字图像是由**像素（pixel）**组成的二维矩阵。每个像素是一个采样点，其值表示该点的亮度（灰度）。"
+        },
+        {
+          "tag": "div",
+          "cls": "space-y-6",
+          "pos": "static",
+          "z": "auto",
+          "rect": [
+            16,
+            226,
+            374,
+            1742
+          ],
+          "text": "本节已答 0 / 2 题0%重做本章节什么是数字图像\n数字图像是由**像素（pixel）**组成的二维矩阵。每个像素是一"
+        },
+        {
+          "tag": "article",
+          "cls": "mx-auto space-y-5 px-4 py-5 sm:space-y-6 sm:px-6 sm:py-6 max-w-3xl",
+          "pos": "static",
+          "z": "auto",
+          "rect": [
+            0,
+            118,
+            390,
+            1762
+          ],
+          "text": "第1章 图像与数字化1.1 什么是数字图像1 / 25 个知识点本节已答 0 / 2 题0%重做本章节什么是数字图像\n数"
+        },
+        {
+          "tag": "div",
+          "cls": "",
+          "pos": "static",
+          "z": "auto",
+          "rect": [
+            0,
+            118,
+            390,
+            1762
+          ],
+          "text": "第1章 图像与数字化1.1 什么是数字图像1 / 25 个知识点本节已答 0 / 2 题0%重做本章节什么是数字图像\n数"
+        },
+        {
+          "tag": "div",
+          "cls": "focus-visible:ring-ring/50 size-full rounded-[inherit] transition-[color,box-shadow] outli",
+          "pos": "static",
+          "z": "auto",
+          "rect": [
+            0,
+            118,
+            390,
+            784
+          ],
+          "text": "第1章 图像与数字化1.1 什么是数字图像1 / 25 个知识点本节已答 0 / 2 题0%重做本章节什么是数字图像\n数"
+        },
+        {
+          "tag": "div",
+          "cls": "relative min-h-0 flex-1",
+          "pos": "relative",
+          "z": "auto",
+          "rect": [
+            0,
+            118,
+            390,
+            784
+          ],
+          "text": "[data-radix-scroll-area-viewport]{scrollbar-width:none;-ms-o"
+        }
+      ],
+      "195,700": [
+        {
+          "tag": "li",
+          "cls": "",
+          "pos": "static",
+          "z": "auto",
+          "rect": [
+            53,
+            664,
+            357,
+            722
+          ],
+          "text": "二值图像只用 1 位（0/1）；16 位图像用于医学影像等需要高动态范围的场景"
+        },
+        {
+          "tag": "ul",
+          "cls": "",
+          "pos": "static",
+          "z": "auto",
+          "rect": [
+            33,
+            541,
+            357,
+            722
+          ],
+          "text": "一张 $M \\times N$ 的图像 = $M$ 行 $N$ 列的矩阵\n灰度级通常用 8 位表示（0~255，即 25"
+        },
+        {
+          "tag": "div",
+          "cls": "markdown-body rounded-lg border bg-card p-4 sm:p-5",
+          "pos": "static",
+          "z": "auto",
+          "rect": [
+            16,
+            360,
+            374,
+            1008
+          ],
+          "text": "什么是数字图像\n数字图像是由**像素（pixel）**组成的二维矩阵。每个像素是一个采样点，其值表示该点的亮度（灰度）。"
+        },
+        {
+          "tag": "div",
+          "cls": "space-y-6",
+          "pos": "static",
+          "z": "auto",
+          "rect": [
+            16,
+            226,
+            374,
+            1742
+          ],
+          "text": "本节已答 0 / 2 题0%重做本章节什么是数字图像\n数字图像是由**像素（pixel）**组成的二维矩阵。每个像素是一"
+        },
+        {
+          "tag": "article",
+          "cls": "mx-auto space-y-5 px-4 py-5 sm:space-y-6 sm:px-6 sm:py-6 max-w-3xl",
+          "pos": "static",
+          "z": "auto",
+          "rect": [
+            0,
+            118,
+            390,
+            1762
+          ],
+          "text": "第1章 图像与数字化1.1 什么是数字图像1 / 25 个知识点本节已答 0 / 2 题0%重做本章节什么是数字图像\n数"
+        },
+        {
+          "tag": "div",
+          "cls": "",
+          "pos": "static",
+          "z": "auto",
+          "rect": [
+            0,
+            118,
+            390,
+            1762
+          ],
+          "text": "第1章 图像与数字化1.1 什么是数字图像1 / 25 个知识点本节已答 0 / 2 题0%重做本章节什么是数字图像\n数"
+        },
+        {
+          "tag": "div",
+          "cls": "focus-visible:ring-ring/50 size-full rounded-[inherit] transition-[color,box-shadow] outli",
+          "pos": "static",
+          "z": "auto",
+          "rect": [
+            0,
+            118,
+            390,
+            784
+          ],
+          "text": "第1章 图像与数字化1.1 什么是数字图像1 / 25 个知识点本节已答 0 / 2 题0%重做本章节什么是数字图像\n数"
+        },
+        {
+          "tag": "div",
+          "cls": "relative min-h-0 flex-1",
+          "pos": "relative",
+          "z": "auto",
+          "rect": [
+            0,
+            118,
+            390,
+            784
+          ],
+          "text": "[data-radix-scroll-area-viewport]{scrollbar-width:none;-ms-o"
+        }
+      ]
+    }
+  },
+  "mobile-library-scrolled": {
+    "file": "D:\\Desktop\\Develop\\School_Project\\Aug26MetaPilot\\core\\docs\\screenshots\\mobile-library-scrolled.png",
+    "path": "/",
+    "innerWidth": 390,
+    "innerHeight": 844,
+    "layoutWidth": 390,
+    "scrollbarPx": 0,
+    "docScrollWidth": 390,
+    "docClientWidth": 390,
+    "horizontalOverflow": false,
+    "headerHeight": 57,
+    "hamburger": {
+      "title": "打开菜单",
+      "w": 44,
+      "h": 44,
+      "visible": true
+    },
+    "desktopNavVisible": false,
+    "overflowing": [],
+    "smallTargets": [
+      {
+        "tag": "a",
+        "w": 103,
+        "h": 28,
+        "text": "MetaPilot"
+      }
+    ],
+    "overlaps": [],
+    "bottomBars": [],
+    "realHorizontalOverflow": false
+  },
+  "desktop-library": {
+    "file": "D:\\Desktop\\Develop\\School_Project\\Aug26MetaPilot\\core\\docs\\screenshots\\desktop-library.png",
+    "path": "/",
+    "innerWidth": 1440,
+    "innerHeight": 900,
+    "layoutWidth": 1440,
+    "scrollbarPx": 0,
+    "docScrollWidth": 1440,
+    "docClientWidth": 1440,
+    "horizontalOverflow": false,
+    "headerHeight": 57,
+    "hamburger": {
+      "title": "打开菜单",
+      "w": 0,
+      "h": 0,
+      "visible": false
+    },
+    "desktopNavVisible": true,
+    "overflowing": [],
+    "smallTargets": [
+      {
+        "tag": "a",
+        "w": 103,
+        "h": 28,
+        "text": "MetaPilot"
+      },
+      {
+        "tag": "button",
+        "w": 161,
+        "h": 20,
+        "text": "专业核心课"
+      },
+      {
+        "tag": "button",
+        "w": 162,
+        "h": 20,
+        "text": "演示功能库"
+      },
+      {
+        "tag": "button",
+        "w": 162,
+        "h": 20,
+        "text": "自我成长与商业头脑"
+      },
+      {
+        "tag": "button",
+        "w": 162,
+        "h": 20,
+        "text": "财富与个人成长"
+      },
+      {
+        "tag": "button",
+        "w": 162,
+        "h": 20,
+        "text": "科目一驾考宝典"
+      },
+      {
+        "tag": "button",
+        "w": 162,
+        "h": 20,
+        "text": "论文阅读库"
+      },
+      {
+        "tag": "button",
+        "w": 162,
+        "h": 20,
+        "text": "AI 面试与工程实践"
+      }
+    ],
+    "overlaps": [],
+    "bottomBars": [],
+    "p3Targets": {
+      "brandLink": {
+        "text": "MetaPilot",
+        "w": 103,
+        "h": 28,
+        "rect": [
+          24,
+          14,
+          127,
+          42
+        ],
+        "paddingTop": "0px",
+        "paddingBottom": "0px",
+        "lineHeight": "24px"
+      },
+      "breadcrumbLink": {
+        "text": "继续学习",
+        "w": 80,
+        "h": 32,
+        "rect": [
+          1192,
+          81,
+          1272,
+          113
+        ],
+        "cls": "inline-flex items-center justify-center whitespace-nowrap te"
+      },
+      "allMainLinksTop200": [
+        {
+          "text": "继续学习",
+          "w": 80,
+          "h": 32,
+          "rect": [
+            1192,
+            81,
+            1272,
+            113
+          ]
+        }
+      ]
+    },
+    "desktopLayout": {
+      "grids": [
+        {
+          "cls": "grid grid-cols-1 gap-3 min-[380px]:grid-cols-2 sm:grid-cols-3 lg:grid-",
+          "cols": "132.656px 132.672px 132.672px 132.656px 132.672px 132.672px",
+          "childCount": 6,
+          "rect": [
+            416,
+            153,
+            1272,
+            229
+          ]
+        },
+        {
+          "cls": "grid gap-3 sm:grid-cols-2",
+          "cols": "422px 422px",
+          "childCount": 4,
+          "rect": [
+            416,
+            293,
+            1272,
+            581
+          ]
+        },
+        {
+          "cls": "grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4",
+          "cols": "205px 205px 205px 205px",
+          "childCount": 17,
+          "rect": [
+            416,
+            645,
+            1272,
+            1456
+          ]
+        }
+      ],
+      "courseCards": [],
+      "twoColumn": {
+        "parentCls": "w-full shrink-0 lg:w-56",
+        "parentW": 224,
+        "parentRect": [
+          168,
+          81,
+          392,
+          1456
+        ],
+        "kids": [
+          {
+            "tag": "button",
+            "cls": "mb-3 flex min-h-11 w-full items-center gap-2 rounded-lg bord",
+            "rect": [
+              168,
+              81,
+              392,
+              125
+            ]
+          },
+          {
+            "tag": "div",
+            "cls": "mb-3 flex items-center justify-between gap-2",
+            "rect": [
+              168,
+              137,
+              392,
+              169
+            ]
+          },
+          {
+            "tag": "div",
+            "cls": "space-y-1",
+            "rect": [
+              168,
+              181,
+              392,
+              513
+            ]
+          },
+          {
+            "tag": "div",
+            "cls": "space-y-1",
+            "rect": [
+              168,
+              513,
+              392,
+              553
+            ]
+          }
+        ]
+      },
+      "docScrollWidth": 1440,
+      "docClientWidth": 1440
+    },
+    "realHorizontalOverflow": false
+  },
+  "desktop-learn": {
+    "file": "D:\\Desktop\\Develop\\School_Project\\Aug26MetaPilot\\core\\docs\\screenshots\\desktop-learn.png",
+    "path": "/learn/befb98a067f3/d3b70d654dd8",
+    "innerWidth": 1440,
+    "innerHeight": 900,
+    "layoutWidth": 1440,
+    "scrollbarPx": 0,
+    "docScrollWidth": 1440,
+    "docClientWidth": 1440,
+    "horizontalOverflow": false,
+    "headerHeight": 57,
+    "hamburger": {
+      "title": "打开菜单",
+      "w": 0,
+      "h": 0,
+      "visible": false
+    },
+    "desktopNavVisible": true,
+    "overflowing": [],
+    "smallTargets": [
+      {
+        "tag": "a",
+        "w": 103,
+        "h": 28,
+        "text": "MetaPilot"
+      },
+      {
+        "tag": "button",
+        "w": 28,
+        "h": 28,
+        "text": ""
+      },
+      {
+        "tag": "button",
+        "w": 18,
+        "h": 18,
+        "text": ""
+      },
+      {
+        "tag": "button",
+        "w": 209,
+        "h": 20,
+        "text": "1.1 什么是数字图像"
+      },
+      {
+        "tag": "button",
+        "w": 18,
+        "h": 18,
+        "text": ""
+      },
+      {
+        "tag": "button",
+        "w": 209,
+        "h": 20,
+        "text": "1.2 采样：从连续到离散"
+      },
+      {
+        "tag": "button",
+        "w": 18,
+        "h": 18,
+        "text": ""
+      },
+      {
+        "tag": "button",
+        "w": 209,
+        "h": 20,
+        "text": "1.3 像素邻域与连通性"
+      },
+      {
+        "tag": "button",
+        "w": 18,
+        "h": 18,
+        "text": ""
+      },
+      {
+        "tag": "button",
+        "w": 209,
+        "h": 20,
+        "text": "1.4 灰度量化"
+      },
+      {
+        "tag": "a",
+        "w": 143,
+        "h": 20,
+        "text": "第1章 图像与数字化"
+      }
+    ],
+    "overlaps": [
+      {
+        "overlapPct": 83,
+        "a": {
+          "tag": "button",
+          "cls": "inline-flex items-center justify-center whitespace-nowrap text-sm font",
+          "rect": [
+            25,
+            850,
+            262,
+            882
+          ],
+          "text": "重做本章节"
+        },
+        "b": {
+          "tag": "button",
+          "cls": "inline-flex items-center justify-center whitespace-nowrap text-sm font",
+          "rect": [
+            16,
+            852,
+            91,
+            884
+          ],
+          "text": "问 AI"
+        }
+      }
+    ],
+    "bottomBars": [],
+    "p1Panel": {
+      "found": true,
+      "rect": [
+        16,
+        852,
+        91,
+        884,
+        75,
+        32
+      ],
+      "panelText": "问 AI",
+      "hasBareComment": false,
+      "ownTextNodes": [],
+      "children": [
+        {
+          "tag": "button",
+          "cls": "inline-flex items-center justify-center whitespace-nowrap te",
+          "rect": [
+            16,
+            852,
+            91,
+            884,
+            75,
+            32
+          ],
+          "text": "问 AI"
+        }
+      ],
+      "panelButtonCount": 1,
+      "redoButton": {
+        "rect": [
+          25,
+          850,
+          262,
+          882,
+          237,
+          32
+        ],
+        "text": "重做本章节",
+        "insidePanel": false
+      },
+      "panelVsRedo": {
+        "w": 66,
+        "h": 30,
+        "area": 1990,
+        "pctOfA": 83,
+        "pctOfB": 26
+      },
+      "contentCoveredPct": 0,
+      "coveredSamples": [],
+      "hitTests": [
+        {
+          "label": "panel左上内",
+          "x": 24,
+          "y": 858,
+          "topIsPanel": true,
+          "stack": [
+            {
+              "tag": "button",
+              "cls": "inline-flex items-center justify-center whitespace-nowrap text-sm font",
+              "pos": "static",
+              "z": "auto",
+              "text": "问 AI"
+            },
+            {
+              "tag": "div",
+              "cls": "safe-bottom fixed bottom-20 left-3 z-40 flex flex-col items-start gap-",
+              "pos": "fixed",
+              "z": "40",
+              "text": "问 AI"
+            },
+            {
+              "tag": "div",
+              "cls": "rounded-lg border bg-card px-3 py-2",
+              "pos": "static",
+              "z": "auto",
+              "text": "本节已答 0 / 2 题0%重做本章节"
+            }
+          ]
+        },
+        {
+          "label": "panel左下内",
+          "x": 24,
+          "y": 878,
+          "topIsPanel": true,
+          "stack": [
+            {
+              "tag": "button",
+              "cls": "inline-flex items-center justify-center whitespace-nowrap text-sm font",
+              "pos": "static",
+              "z": "auto",
+              "text": "问 AI"
+            },
+            {
+              "tag": "div",
+              "cls": "safe-bottom fixed bottom-20 left-3 z-40 flex flex-col items-start gap-",
+              "pos": "fixed",
+              "z": "40",
+              "text": "问 AI"
+            },
+            {
+              "tag": "div",
+              "cls": "rounded-lg border bg-card px-3 py-2",
+              "pos": "static",
+              "z": "auto",
+              "text": "本节已答 0 / 2 题0%重做本章节"
+            }
+          ]
+        },
+        {
+          "label": "panel中心",
+          "x": 54,
+          "y": 868,
+          "topIsPanel": true,
+          "stack": [
+            {
+              "tag": "button",
+              "cls": "inline-flex items-center justify-center whitespace-nowrap text-sm font",
+              "pos": "static",
+              "z": "auto",
+              "text": "问 AI"
+            },
+            {
+              "tag": "div",
+              "cls": "safe-bottom fixed bottom-20 left-3 z-40 flex flex-col items-start gap-",
+              "pos": "fixed",
+              "z": "40",
+              "text": "问 AI"
+            },
+            {
+              "tag": "button",
+              "cls": "inline-flex items-center justify-center whitespace-nowrap text-sm font",
+              "pos": "static",
+              "z": "auto",
+              "text": "重做本章节"
+            }
+          ]
+        },
+        {
+          "label": "panel右上内",
+          "x": 83,
+          "y": 860,
+          "topIsPanel": true,
+          "stack": [
+            {
+              "tag": "button",
+              "cls": "inline-flex items-center justify-center whitespace-nowrap text-sm font",
+              "pos": "static",
+              "z": "auto",
+              "text": "问 AI"
+            },
+            {
+              "tag": "div",
+              "cls": "safe-bottom fixed bottom-20 left-3 z-40 flex flex-col items-start gap-",
+              "pos": "fixed",
+              "z": "40",
+              "text": "问 AI"
+            },
+            {
+              "tag": "button",
+              "cls": "inline-flex items-center justify-center whitespace-nowrap text-sm font",
+              "pos": "static",
+              "z": "auto",
+              "text": "重做本章节"
+            }
+          ]
+        },
+        {
+          "label": "重做按钮中心",
+          "x": 144,
+          "y": 866,
+          "topIsPanel": false,
+          "stack": [
+            {
+              "tag": "button",
+              "cls": "inline-flex items-center justify-center whitespace-nowrap text-sm font",
+              "pos": "static",
+              "z": "auto",
+              "text": "重做本章节"
+            },
+            {
+              "tag": "div",
+              "cls": "mt-2",
+              "pos": "static",
+              "z": "auto",
+              "text": "重做本章节"
+            },
+            {
+              "tag": "div",
+              "cls": "rounded-lg border bg-card px-3 py-2",
+              "pos": "static",
+              "z": "auto",
+              "text": "本节已答 0 / 2 题0%重做本章节"
+            }
+          ]
+        }
+      ]
+    },
+    "realHorizontalOverflow": false,
+    "focusPoints": {
+      "720,420": [
+        {
+          "tag": "p",
+          "cls": "",
+          "pos": "static",
+          "z": "auto",
+          "rect": [
+            525,
+            403,
+            1203,
+            456
+          ],
+          "text": "数字图像是由**像素（pixel）**组成的二维矩阵。每个像素是一个采样点，其值表示该点的亮度（灰度）。"
+        },
+        {
+          "tag": "div",
+          "cls": "markdown-body rounded-lg border bg-card p-4 sm:p-5",
+          "pos": "static",
+          "z": "auto",
+          "rect": [
+            504,
+            312,
+            1224,
+            744
+          ],
+          "text": "什么是数字图像\n数字图像是由**像素（pixel）**组成的二维矩阵。每个像素是一个采样点，其值表示该点的亮度（灰度）。"
+        },
+        {
+          "tag": "div",
+          "cls": "space-y-6",
+          "pos": "static",
+          "z": "auto",
+          "rect": [
+            504,
+            230,
+            1224,
+            1340
+          ],
+          "text": "本节已答 0 / 2 题0%重做本章节什么是数字图像\n数字图像是由**像素（pixel）**组成的二维矩阵。每个像素是一"
+        },
+        {
+          "tag": "article",
+          "cls": "mx-auto space-y-5 px-4 py-5 sm:space-y-6 sm:px-6 sm:py-6 max-w-3xl",
+          "pos": "static",
+          "z": "auto",
+          "rect": [
+            480,
+            110,
+            1248,
+            1364
+          ],
+          "text": "第1章 图像与数字化1.1 什么是数字图像1 / 25 个知识点本节已答 0 / 2 题0%重做本章节什么是数字图像\n数"
+        },
+        {
+          "tag": "div",
+          "cls": "",
+          "pos": "static",
+          "z": "auto",
+          "rect": [
+            288,
+            110,
+            1440,
+            1364
+          ],
+          "text": "第1章 图像与数字化1.1 什么是数字图像1 / 25 个知识点本节已答 0 / 2 题0%重做本章节什么是数字图像\n数"
+        },
+        {
+          "tag": "div",
+          "cls": "focus-visible:ring-ring/50 size-full rounded-[inherit] transition-[color,box-shadow] outli",
+          "pos": "static",
+          "z": "auto",
+          "rect": [
+            288,
+            110,
+            1440,
+            844
+          ],
+          "text": "第1章 图像与数字化1.1 什么是数字图像1 / 25 个知识点本节已答 0 / 2 题0%重做本章节什么是数字图像\n数"
+        },
+        {
+          "tag": "div",
+          "cls": "relative min-h-0 flex-1",
+          "pos": "relative",
+          "z": "auto",
+          "rect": [
+            288,
+            110,
+            1440,
+            844
+          ],
+          "text": "[data-radix-scroll-area-viewport]{scrollbar-width:none;-ms-o"
+        },
+        {
+          "tag": "div",
+          "cls": "flex min-h-0 min-w-0 flex-1 flex-col",
+          "pos": "static",
+          "z": "auto",
+          "rect": [
+            288,
+            57,
+            1440,
+            901
+          ],
+          "text": "展开目录第1章 图像与数字化标记学完[data-radix-scroll-area-viewport]{scrollba"
+        }
+      ]
+    }
+  }
+}

@@ -16,10 +16,18 @@
 # 重复执行安全：推送只覆盖 app/ 下的代码，绝不触碰 data/ 与 shared/
 # （访问口令、虚拟环境、用户数据都在那儿）。
 #
+# 【前端为什么在本地构建】
+#   服务器 Node 是 v18.20.8，而 Vite 8 要求 ^20.19.0 || >=22.12.0，跑不起来；
+#   可用内存也只剩约 1.1GB，构建必然 OOM。
+#   所以本脚本在**本地** pnpm run build，再把 dist 推上去。
+#   好处不止是绕开环境：本地构建还能在推送前就发现 tsc 错误，
+#   不用等服务器上构建失败再回滚。
+#
 # 【步骤】
-#   1. 推送代码（core/ → app/）+ deploy/ + courses/ + 已有库种子
-#   2. Python 虚拟环境与后端依赖
-#   3. 构建前端（pnpm install --frozen-lockfile && pnpm run build）
+#   1. 本地构建前端（pnpm install --frozen-lockfile && pnpm run build）
+#   2. 推送代码（core/ → app/）+ dist + deploy/ + courses/ + 已有库种子
+#      + 两个插件根目录（backend-plugins-repo / plugins）
+#   3. Python 虚拟环境与后端依赖
 #   4. 停服务 → 合并内容（已有库 + 课程包）→ 起服务
 #   5. 健康检查；失败则回滚代码并报错退出
 #   6. 清空 Nginx /api 缓存，让新内容立即可见
@@ -89,9 +97,15 @@ export ACME_WEBROOT='${ACME_WEBROOT}'
 export LOGIN_HTML='${LOGIN_HTML}'
 export BACKEND_SRC='${BACKEND_SRC}'
 export FRONTEND_DIST='${FRONTEND_DIST}'
+export BACKEND_PORT='${BACKEND_PORT}'
 export COURSES_SRC='${COURSES_SRC}'
 export SEED_DATA_SRC='${SEED_DATA_SRC}'
+export PLUGINS_EXT_REPO='${PLUGINS_EXT_REPO}'
+export PLUGINS_CUSTOM_HOST='${PLUGINS_CUSTOM_HOST}'
 export NGINX_LOG_DIR='${NGINX_LOG_DIR}'
+export NGINX_SNIPPET_DIR='${NGINX_SNIPPET_DIR}'
+export NGINX_BIN='${NGINX_BIN}'
+export NGINX_CONF_DIR='${NGINX_CONF_DIR}'
 export SITE_DOMAIN='${SITE_DOMAIN}'"
 
 if [[ "$SERVER_ONLY" -eq 1 ]]; then
@@ -104,6 +118,39 @@ fi
 
 
 # ===========================================================================
+# 步骤 0：本地构建前端
+# ===========================================================================
+# 服务器跑不了 Vite 8（Node 18 太旧 + 内存只剩 1.1GB），所以在本地构建。
+# 这同时把「tsc 类型错误」这类问题拦在推送之前，
+# 而不是等服务器上构建失败再走一遍回滚。
+step "步骤 0/6：本地构建前端"
+if [[ "$SERVER_ONLY" -eq 1 ]]; then
+  warn "[服务器模式] 跳过本地构建 —— 请确认 ${APP_DIR}/client/dist 已由别的方式就位"
+  [[ -f "${FRONTEND_DIST}/index.html" ]] || die "[服务器模式] ${FRONTEND_DIST}/index.html 不存在，无法继续"
+else
+  command -v pnpm >/dev/null 2>&1 || die "本机找不到 pnpm。前端构建需要 Node >= 20.19（当前服务器是 18，故必须在本地构建）"
+  command -v node >/dev/null 2>&1 || die "本机找不到 node"
+  log "本机 Node $(node -v) / pnpm $(pnpm -v)"
+  # Vite 8 的 engines 会在版本不满足时直接拒绝启动，这里提前给出可读的报错
+  node -e 'const [a,b]=process.versions.node.split(".").map(Number);
+           if(!((a===20&&b>=19)||a>=22)){console.error("需要 Node ^20.19.0 或 >=22.12.0，当前 "+process.versions.node);process.exit(1)}' \
+    || die "本机 Node 版本过低，Vite 8 无法运行"
+
+  pushd "${REPO_ROOT}/client" >/dev/null
+  # --frozen-lockfile：lockfile 与 package.json 不一致时**直接失败**，
+  # 避免装出一棵与仓库不同的依赖树 —— 这是构建不可复现的头号原因。
+  pnpm install --frozen-lockfile
+  # VITE_BACKEND_URL 只影响 vite **dev server** 的代理目标。
+  # 生产构建里前端一律走**同源相对路径** /api，由 Nginx 反代到后端，
+  # 所以这里不需要、也不应该把后端地址烤进 bundle（烤进去等于把内网拓扑公开）。
+  pnpm run build
+  popd >/dev/null
+
+  [[ -f "${FRONTEND_DIST}/index.html" ]] || die "本地构建产物缺少 index.html，构建失败"
+  ok "本地构建完成（$(du -sh "${FRONTEND_DIST}" 2>/dev/null | cut -f1)）"
+fi
+
+# ===========================================================================
 # 步骤 1：推送代码与内容源
 # ===========================================================================
 # 排除清单：这些东西既占空间又不该上服务器
@@ -112,16 +159,22 @@ EXCLUDES=(
   --exclude='node_modules/'
   --exclude='__pycache__/' --exclude='*.pyc' --exclude='.pytest_cache/' --exclude='.mypy_cache/'
   --exclude='*.log' --exclude='.env' --exclude='.env.*'
-  --exclude='dist/' --exclude='build/'          # 构建产物在服务器上现生成
+  --exclude='dist/' --exclude='build/'          # 构建产物单独推（见步骤 1.2b）
   --exclude='electron/'                          # 桌面打包用不上
   --exclude='backend/data/'                      # 本机个人运行状态与个人数据，绝不上线
   --exclude='*.spec'
-  --exclude='.pytest_cache/'
 )
 
-# push_tree <本地源目录> <远端目标目录> <是否删除多余文件 0|1>
+# push_tree <本地源目录> <远端目标目录> <是否删除多余文件 0|1> [自定义排除项...]
+# 末位参数可为独立的排除列表（默认用 EXCLUDES）。
 push_tree() {
   local src="$1" dst="$2" do_delete="${3:-0}"
+  local -a excludes=()
+  if [[ $# -ge 4 ]]; then
+    excludes=("${@:4}")
+  else
+    excludes=("${EXCLUDES[@]}")
+  fi
 
   if [[ "$SERVER_ONLY" -eq 1 ]]; then
     warn "[服务器模式] 跳过推送 ${src} → ${dst}（假定源码已在 ${dst}）"
@@ -135,7 +188,7 @@ push_tree() {
     log "推送 ${src} → ${dst}（rsync）"
     # --delete 只删「远端有、本地没有且未被 exclude 保护」的文件。
     # 我们**不用** --delete-excluded，所以 data/、.env 等永远受保护。
-    rsync -az --stats "${extra[@]}" "${EXCLUDES[@]}" \
+    rsync -az --stats "${extra[@]}" "${excludes[@]}" \
       -e "ssh -p ${SSH_PORT} -o BatchMode=yes" \
       "${src%/}/" "${SSH_USER}@${SSH_HOST}:${dst}/"
   else
@@ -160,15 +213,40 @@ run_cmd "rm -rf '${APP_DIR}/client/dist' '${APP_DIR}/client/node_modules'"
 #     REPO_ROOT 本身就是 core/（deploy/ 在 core/deploy/ 之下），不要再上溯一级。
 push_tree "${REPO_ROOT}" "$APP_DIR" 1
 
+# 1.2b 前端构建产物（本地已构建）。
+#      **必须用独立的排除列表**：EXCLUDES 里有 --exclude='dist/'，
+#      直接复用会把刚构建好的产物全部过滤掉。
+#      用 --delete 是必须的：Vite 的产物文件名带内容 hash，
+#      不删旧文件会越积越多（每个版本留下几十 MB 的死资源）。
+push_tree "${FRONTEND_DIST}" "${FRONTEND_DIST}" 1 --exclude='.git/'
+
 # 1.3 部署脚本自身（远端执行后续步骤时要用）
 push_tree "${DEPLOY_SRC}" "$REMOTE_DEPLOY_SRC" 0
 
-# 1.4 课程包（11 个目录，与 core/ 平级 → 位于 WORKSPACE_ROOT/courses，单独推）
+# 1.4 课程包（与 core/ 平级 → 位于 WORKSPACE_ROOT/courses，单独推）
 push_tree "${WORKSPACE_ROOT}/courses" "$COURSES_SRC" 1
 
 # 1.5 已有库种子：只取内容。本机 backend/data 里的 progress/answers/stats
 #     等个人使用状态与个人数据绝不上线（见 sync_content.py 的 SEED_KEEP_TOP）。
 push_tree "${REPO_ROOT}/backend/data" "$SEED_DATA_SRC" 1
+
+# 1.6 插件根目录 —— **漏掉会导致插件静默不加载**。
+#     backend/app/plugins/loader.py 用 __file__.parents[4] 定位这两个目录；
+#     服务器上 app 在 ${DEPLOY_ROOT}/app，故 parents[4] == ${DEPLOY_ROOT}。
+#     缺目录不会报错，只是 ai_insight / symlink / themes 三个插件功能消失 ——
+#     是那种「上线后才发现少了一堆功能」且极难定位的问题。
+#     注意这两个仓库在 **core/ 之外**（与 courses/ 同级），不会随 REPO_ROOT 一起推。
+log "插件根目录（loader.py 用 parents[4] 定位，缺了插件会静默不加载）"
+if [[ -d "${WORKSPACE_ROOT}/backend-plugins-repo" ]]; then
+  push_tree "${WORKSPACE_ROOT}/backend-plugins-repo" "$PLUGINS_EXT_REPO" 1
+else
+  warn "跳过：${WORKSPACE_ROOT}/backend-plugins-repo 不存在（ai_insight/symlink/themes 将不会被加载）"
+fi
+if [[ -d "${WORKSPACE_ROOT}/plugins" ]]; then
+  push_tree "${WORKSPACE_ROOT}/plugins" "$PLUGINS_CUSTOM_HOST" 1
+else
+  warn "跳过：${WORKSPACE_ROOT}/plugins 不存在（自定义插件宿主将为空）"
+fi
 
 # 备份当前版本，供步骤 5 回滚
 run_bash <<'REMOTE_BACKUP'
@@ -203,26 +281,34 @@ ok "Python 依赖就绪（$("$VENV_DIR/bin/python" -V)）"
 INNER
 
 # ===========================================================================
-# 步骤 3：构建前端
+# 步骤 3：校正产物属主并校验前端产物可用
 # ===========================================================================
-step "步骤 3/6：构建前端"
+# 构建已在**本地**完成（见步骤 0）。这一步只做远端的收尾：
+# rsync/tar 以 root 推送，文件属主会是 root，
+# 而后端以 www 运行 —— 不校正的话 www 读不到 dist，站点直接 403/500。
+step "步骤 3/6：校正产物权限并校验前端产物"
 run_bash <<'INNER'
 set -euo pipefail
 source "${DEPLOY_SRC}/scripts/_common.sh"
-cd "${APP_DIR}/client"
 
-# --frozen-lockfile：lockfile 与 package.json 不一致时**直接失败**，
-# 避免服务器上装出一棵与本地不同的依赖树 —— 这是构建不可复现的头号原因。
-pnpm install --frozen-lockfile
+if [[ ! -f "${FRONTEND_DIST}/index.html" ]]; then
+  echo "  [失败] ${FRONTEND_DIST}/index.html 不存在：前端产物没推上来"
+  exit 1
+fi
+# 代码与产物统一交给服务用户（www）
+chown -R "${SERVICE_USER}:${SERVICE_GROUP}" "${APP_DIR}" 2>/dev/null || true
+# 插件根也要归位：loader.py 用 parents[4] 定位，目录在但权限不对同样读不到
+[[ -d "${PLUGINS_EXT_REPO}" ]]    && chown -R "${SERVICE_USER}:${SERVICE_GROUP}" "${PLUGINS_EXT_REPO}"    2>/dev/null || true
+[[ -d "${PLUGINS_CUSTOM_HOST}" ]] && chown -R "${SERVICE_USER}:${SERVICE_GROUP}" "${PLUGINS_CUSTOM_HOST}" 2>/dev/null || true
 
-# VITE_BACKEND_URL 只影响 vite **dev server** 的代理目标。
-# 生产构建里前端一律走**同源相对路径** /api，由 Nginx 反代到后端，
-# 所以这里不需要、也不应该把后端地址烤进 bundle（烤进去等于把内网拓扑公开）。
-pnpm run build
-
-[[ -f "${APP_DIR}/client/dist/index.html" ]] || { echo "构建产物缺少 index.html，构建失败"; exit 1; }
-chown -R "${SERVICE_USER}:${SERVICE_GROUP}" "${APP_DIR}/client/dist" 2>/dev/null || true
-ok "前端构建完成（$(du -sh "${APP_DIR}/client/dist" | cut -f1)）"
+# 插件必须在位，否则 ai_insight / symlink / themes 会静默不加载
+for d in "${PLUGINS_EXT_REPO}" "${PLUGINS_CUSTOM_HOST}"; do
+  if [[ ! -d "$d" ]]; then
+    echo "  [警告] 插件根目录缺失：${d}"
+    echo "          后果：ai_insight / symlink / themes 插件不会被加载（不报错，只是功能消失）"
+  fi
+done
+ok "前端产物就绪（$(du -sh "${FRONTEND_DIST}" | cut -f1)），权限已校正为 ${SERVICE_USER}"
 INNER
 
 # ===========================================================================
@@ -260,19 +346,28 @@ systemctl restart metapilot
 ok "服务已重启，等待就绪…"
 
 # 最多等 60 秒，每 2 秒探一次。
-# 直接打 127.0.0.1:8000 而不是走 Nginx：探针不需要会话 Cookie，
+# 直接打 127.0.0.1:${BACKEND_PORT} 而不是走 Nginx：探针不需要会话 Cookie，
 # 绕开鉴权网关才能纯粹地检验「后端本身是否健康」（走 Nginx 只会拿到 401/登录页，
 # 无论后端死活都是那个结果，探针就失去了意义）。
 health=0
 for _ in $(seq 1 30); do
-  if curl -fsS --max-time 3 "http://127.0.0.1:8000/api/health" >/dev/null 2>&1; then
+  if curl -fsS --max-time 3 "http://127.0.0.1:${BACKEND_PORT}/api/health" >/dev/null 2>&1; then
     health=1; break
   fi
   sleep 2
 done
 
 if [[ "$health" -eq 1 ]]; then
-  ok "健康检查通过：$(curl -fsS --max-time 3 'http://127.0.0.1:8000/api/health')"
+  ok "健康检查通过：$(curl -fsS --max-time 3 "http://127.0.0.1:${BACKEND_PORT}/api/health")"
+
+  # 插件是否真的加载上了 —— 这是本次部署最容易静默失败的一项。
+  # loader.py 找不到插件目录时**不会报错**，只是功能消失。
+  if journalctl -u metapilot -n 200 --no-pager 2>/dev/null | grep -q '已加载:'; then
+    journalctl -u metapilot -n 200 --no-pager 2>/dev/null \
+      | grep '已加载:' | sed 's/^/      /' || true
+  else
+    warn "日志里没有 [plugins] 已加载 记录 —— 请检查 ${PLUGINS_EXT_REPO} / ${PLUGINS_CUSTOM_HOST} 是否存在"
+  fi
   exit 0
 fi
 

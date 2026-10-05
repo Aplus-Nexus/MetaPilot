@@ -1,5 +1,7 @@
 // 项目截图脚本：启动后端 → 用 Electron 加载页面并 capturePage 截图
-// 用法：node scripts/screenshot.mjs [输出PNG路径] [--port 18099]
+// 用法：node scripts/screenshot.mjs [输出PNG路径] [--port 18099] [--url /path] [--width 390] [--height 844]
+// 视口：不传 --width/--height 时维持历史行为（1440×900 窗口）；显式传入时按内容视口
+// （useContentSize）精确设定，用于手机/平板等响应式验证。
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, writeFileSync, rmSync, readFileSync } from "node:fs";
 import { join, resolve, dirname } from "node:path";
@@ -9,6 +11,25 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const args = process.argv.slice(2);
 const outPath = args[0] || join(ROOT, "docs", "screenshot.png");
 const port = Number(args[args.indexOf("--port") + 1] || 18099);
+
+/** 取 --flag 后的数值参数；未给出返回 null（区别于显式给出 0） */
+function numFlag(name) {
+  const i = args.indexOf(name);
+  if (i === -1) return null;
+  const v = Number(args[i + 1]);
+  return Number.isFinite(v) && v > 0 ? v : null;
+}
+const width = numFlag("--width");
+const height = numFlag("--height");
+// 未显式给尺寸时保持旧行为（1440×900，含窗口边框的历史尺寸）
+const winW = width || 1440;
+const winH = height || 900;
+const sizeOpts = width || height ? `, useContentSize: true` : "";
+/** 可选：截图目标路由（默认 "/"） */
+const urlPath = (() => {
+  const i = args.indexOf("--url");
+  return i !== -1 && args[i + 1] ? args[i + 1] : "/";
+})();
 
 // 后端可执行（PyInstaller 产物优先，其次开发 python）
 function backendCmd() {
@@ -61,9 +82,13 @@ async function shoot() {
     const { app, BrowserWindow } = require("electron");
     const fs = require("fs");
     app.whenReady().then(async () => {
-      const win = new BrowserWindow({ width: 1440, height: 900, show: false, webPreferences: { offscreen: true } });
-      await win.loadURL("http://127.0.0.1:${port}");
+      const win = new BrowserWindow({ width: ${winW}, height: ${winH}${sizeOpts}, show: false, webPreferences: { offscreen: true } });
+      await win.loadURL("http://127.0.0.1:${port}${urlPath}");
       await new Promise((r) => setTimeout(r, 4000)); // 等首屏渲染
+      const metrics = await win.webContents.executeJavaScript(
+        "JSON.stringify({w: innerWidth, h: innerHeight, sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth})"
+      );
+      console.log("VIEWPORT " + metrics);
       const img = await win.webContents.capturePage();
       fs.writeFileSync(${JSON.stringify(outPath)}, img.toPNG());
       console.log("SHOT_DONE");
@@ -72,6 +97,7 @@ async function shoot() {
   `;
   const tmp = join(ROOT, ".probe", "shot-main.cjs");
   mkdirSync(join(ROOT, ".probe"), { recursive: true });
+  mkdirSync(dirname(resolve(outPath)), { recursive: true });
   writeFileSync(tmp, shotSrc);
 
   await new Promise((res, rej) => {

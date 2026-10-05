@@ -8,8 +8,19 @@
 # 1. 访问口令（METAPILOT_SITE_PASSWORD）与签名密钥（METAPILOT_AUTH_SECRET）
 #    **只**来自 shared/.env（EnvironmentFile），绝不出现在 ExecStart 命令行里 ——
 #    命令行参数在 `ps auxf` 里对全机所有用户可见，写进去等于公开口令。
-# 2. 只监听 127.0.0.1，公网入口只有 Nginx，鉴权网关与 TLS 都在 Nginx 侧。
-# 3. shared/.env 权限必须是 0600、属主 __SERVICE_USER__（见 provision-server.sh）。
+# 2. 只监听 127.0.0.1:8123，公网入口只有 Nginx，鉴权网关与 TLS 都在 Nginx 侧。
+#    （8000 被同机其它项目占用，本服务绝不碰。）
+# 3. shared/.env 权限必须是 0600、属主 www（见 provision-server.sh）。
+# 4. 以 www 运行：与 nginx worker 同一身份，共享目录的属主/权限才能自洽。
+#
+# 【插件目录为什么必须存在】
+#   backend/app/plugins/loader.py 用 __file__.parents[4] 定位两个插件根：
+#     parents[4]/backend-plugins-repo  → ai_insight / symlink / themes
+#     parents[4]/plugins               → 自定义插件宿主（如 desensitize）
+#   本服务 WorkingDirectory=__DEPLOY_ROOT__/app/backend，
+#   故 parents[4] == __DEPLOY_ROOT__。
+#   缺了这两个目录，插件会**静默**不加载（不报错、只是功能消失）。
+#   deploy.sh 负责推送它们，这里只需保证它们可读（ProtectSystem=strict 下只读即可）。
 # ============================================================================
 
 [Unit]
@@ -51,8 +62,9 @@ Environment=METAPILOT_DATA_DIR=__DEPLOY_ROOT__/data
 Environment=METAPILOT_FRONTEND_DIST=__DEPLOY_ROOT__/app/client/dist
 
 # 监听：仅本机回环，公网不可直连，必须经 Nginx。
+# 端口 8123：**8000 已被同机 tests/qjy_backend 占用**，绝不能复用那个端口。
 Environment=BACKEND_HOST=127.0.0.1
-Environment=BACKEND_PORT=8000
+Environment=BACKEND_PORT=__BACKEND_PORT__
 
 # 服务器上不跑本地向量服务：它会自行拉起子进程并下载数 GB 模型，
 # 与「一个文档阅读站」的实际需求无关，还会拖慢开机。个人知识库向量功能
@@ -69,7 +81,7 @@ Environment=PYTHONDONTWRITEBYTECODE=1
 # 用绝对路径指向 venv 里的解释器，不依赖登录用户的 PATH。
 ExecStart=__DEPLOY_ROOT__/shared/venv/bin/python -m uvicorn app.main:app \
     --host 127.0.0.1 \
-    --port 8000 \
+    --port __BACKEND_PORT__ \
     --proxy-headers \
     --forwarded-allow-ips=127.0.0.1 \
     --workers 1 \

@@ -2,13 +2,28 @@
 # ============================================================================
 # MetaPilot 服务器初始化脚本
 #
+# 目标机器：OpenCloudOS 9.4（RHEL 系，dnf/yum）+ 宝塔面板 + nginx 1.28.3
+#
 # 幂等：可重复执行。已安装的包、已存在的用户与目录、已存在的站点配置
 #       都不会被破坏或重复创建（目录只校正属主权限，文件写前自动备份）。
 #
-# 安全红线：
-#   * 绝不覆盖 /etc/nginx/ 下其它站点的配置（我们只写 conf.d/<域名>.conf 一个文件）
-#   * 绝不操作宝塔面板（/www/server/panel）及其站点配置
-#   * 绝不生成或硬编码访问口令（只生成随机的 AUTH_SECRET）
+# 安全红线（这台机器上还跑着 17 个别人的站点）：
+#   * 不安装 / 不重装 / 不升级 nginx —— 它由宝塔托管，装了会跟宝塔打架
+#     （dnf 的 nginx 会往 /usr/sbin/nginx 与 /etc/nginx 落文件）
+#   * 不动 /www/server/panel/ 下的任何东西
+#   * 不碰 /www/server/panel/vhost/nginx/ 里的其它站点配置
+#   * 不占用 8000 端口（同机 tests/qjy_backend 已在用）
+#   * 不生成或硬编码访问口令（只生成随机的 AUTH_SECRET）
+#
+# 【前端为什么不在服务器上构建】
+#   服务器 Node 是 v18.20.8，而 Vite 8 要求 ^20.19.0 || >=22.12.0，根本跑不起来；
+#   可用内存也只剩约 1.1GB，构建必然失败。
+#   所以前端在本地构建好 dist 再推上来（见 deploy.sh）。本脚本不装 Node/pnpm。
+#
+# 【证书为什么不在这里装】
+#   本机证书链路由宝塔的 acme.sh 维护（/root/.acme.sh，已有 10 个域名在用）。
+#   再装一套 certbot 会导致两个 CA 客户端各签各的、续期调度也要盯两份。
+#   本脚本只**检查** acme.sh 是否存在，签发交给 issue-cert.sh。
 #
 # 用法：
 #   sudo bash deploy/scripts/provision-server.sh
@@ -17,107 +32,95 @@
 set -euo pipefail
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/_common.sh"
 
-# ========================= 本脚本专属开关 =========================
-NODE_MAJOR="${NODE_MAJOR:-20}"        # Node.js 大版本（前端构建需要）
-INSTALL_NODE="${INSTALL_NODE:-auto}"  # auto=已装则跳过 / force=强制装
-# ====================================================================
-
 require_root "$0"
 
 log "站点域名：${SITE_DOMAIN}"
 log "部署根目录：${DEPLOY_ROOT}"
 log "运行用户：${SERVICE_USER}"
+log "Nginx 二进制：${NGINX_BIN}"
 
 # ---------------------------------------------------------------------------
 # ① 基础工具
 # ---------------------------------------------------------------------------
 step "① 基础工具"
-# 包装 apt-get：已安装则跳过（幂等的关键）
-apt_ensure() {
+# 包装包管理器：已安装则跳过（幂等的关键）
+# OpenCloudOS 9 是 RHEL 系，用 dnf（yum 在 9 里是 dnf 的软链）。
+pkg_ensure() {
   local pkg="$1"
-  if dpkg -s "$pkg" >/dev/null 2>&1; then
+  if rpm -q "$pkg" >/dev/null 2>&1; then
     ok "已安装，跳过：${pkg}"
   else
     log "安装：${pkg}"
-    DEBIAN_FRONTEND=noninteractive apt-get install -y -qq "$pkg"
+    dnf install -y -q "$pkg"
   fi
 }
-apt_ensure curl
-apt_ensure ca-certificates
-apt_ensure gnupg
-apt_ensure rsync
-apt_ensure nginx
+pkg_ensure curl
+pkg_ensure ca-certificates
+pkg_ensure rsync
+pkg_ensure tar
+
+# nginx 由宝塔托管，**绝不能**用包管理器碰它。
+if [[ -x "$NGINX_BIN" ]]; then
+  ok "Nginx 由宝塔托管，已就绪：$("$NGINX_BIN" -v 2>&1)"
+else
+  die "未找到 ${NGINX_BIN}。本脚本**不安装** nginx（避免与宝塔面板冲突）。
+     请先在宝塔面板里安装 Nginx，再重跑本脚本。"
+fi
 
 # ---------------------------------------------------------------------------
-# ② Python 3 + venv + pip
+# ② Python 3 + venv
 # ---------------------------------------------------------------------------
-step "② Python 3 / venv / pip"
-apt_ensure python3
-apt_ensure python3-venv
-apt_ensure python3-pip
-# 精简镜像上编译 numpy / faiss 等需要编译工具链
-apt_ensure build-essential
+step "② Python 3 / venv"
+pkg_ensure python3
+python3 -m venv --help >/dev/null 2>&1 \
+  || die "python3 的 venv 模块不可用（需补 python3-pip-wheel 包），请先补齐"
 ok "Python $(python3 -V 2>&1 | awk '{print $2}')"
 
 # ---------------------------------------------------------------------------
-# ③ Node.js + pnpm
+# ③ 证书客户端（复用宝塔已有的 acme.sh）
 # ---------------------------------------------------------------------------
-step "③ Node.js ${NODE_MAJOR} + pnpm"
-if [[ "$INSTALL_NODE" == "force" ]] || ! command -v node >/dev/null 2>&1 \
-   || ! node -v | grep -qE "^v${NODE_MAJOR}\."; then
-  log "安装 Node.js ${NODE_MAJOR}.x（NodeSource）"
-  curl -fsSL "https://deb.nodesource.com/setup_${NODE_MAJOR}.x" | bash -
-  DEBIAN_FRONTEND=noninteractive apt-get install -y -qq nodejs
+step "③ 证书客户端（acme.sh）"
+if [[ -x "$ACME_SH" ]]; then
+  ok "acme.sh 已就绪：$("$ACME_SH" --version 2>&1 | head -1)"
 else
-  ok "Node.js 已就绪：$(node -v)"
+  die "未找到 ${ACME_SH}。本脚本**不安装** CA 客户端。
+     本机证书链路由宝塔的 acme.sh 维护，请先在宝塔面板里申请一次证书以装好它。"
 fi
-# pnpm 走 corepack，避免 npm 全局安装带来的权限与版本漂移
-if command -v corepack >/dev/null 2>&1; then corepack enable pnpm 2>/dev/null || true; fi
-if ! command -v pnpm >/dev/null 2>&1; then
-  log "安装 pnpm"
-  npm install -g pnpm@latest >/dev/null
-fi
-ok "pnpm：$(pnpm -v 2>/dev/null || echo '未就绪')"
 
 # ---------------------------------------------------------------------------
-# ④ certbot
+# ④ 目录与权限
 # ---------------------------------------------------------------------------
-step "④ certbot"
-apt_ensure certbot
-# 本项目用 webroot 模式，nginx plugin 装不上也不影响
-apt_ensure python3-certbot-nginx || warn "python3-certbot-nginx 安装失败（本项目用 webroot 模式，可忽略）"
-ok "$(certbot --version 2>&1 | head -1)"
-
-# ---------------------------------------------------------------------------
-# ⑤ 服务用户与目录
-# ---------------------------------------------------------------------------
-step "⑤ 服务用户与目录"
+step "④ 目录与权限"
+# 服务用户复用 www（宝塔的所有站点都是 www:www）：
+#   * nginx worker 也是 www，缓存目录/登录页的权限才能自洽
+#   * 不额外建系统用户，减少一处需要长期维护的权限分叉
 if id -u "$SERVICE_USER" >/dev/null 2>&1; then
   ok "用户已存在：${SERVICE_USER}"
 else
-  # 系统用户 + nologin：即使被攻破也不能拿到交互式 shell
-  useradd --system --create-home --home-dir "${DEPLOY_ROOT}" \
-          --shell /usr/sbin/nologin "$SERVICE_USER"
+  useradd --system --shell /sbin/nologin "$SERVICE_USER"
   ok "已创建系统用户：${SERVICE_USER}"
 fi
 getent group "$SERVICE_GROUP" >/dev/null || groupadd --system "$SERVICE_GROUP"
 
 # 权限矩阵（路径 : 属主 : 权限）
-#   shared 0700 —— 内含 .env（访问口令 + 签名密钥），必须只有服务用户能读
-#   data   0750 —— 库与用户数据
-#   app    0755 —— 代码只读即可
-#   cache  0750 —— Nginx worker 写入缓存的目录
+#   shared 0750  —— 内含 .env（访问口令 + 签名密钥），只有服务用户可读
+#   data   0750  —— 库与用户数据
+#   app    0755  —— 代码只读即可
+#   cache  0750  —— Nginx worker（www）要能写入缓存
+#   *-webroot 0755 —— ACME 校验文件必须对匿名可读
 declare -A DIRS=(
   ["${DEPLOY_ROOT}"]="${SERVICE_USER}:${SERVICE_GROUP}:0755"
   ["${APP_DIR}"]="${SERVICE_USER}:${SERVICE_GROUP}:0755"
-  ["${APP_DIR}/client"]="${SERVICE_USER}:${SERVICE_GROUP}:0755"
-  ["${BACKEND_SRC}"]="${SERVICE_USER}:${SERVICE_GROUP}:0755"
   ["${DATA_DIR}"]="${SERVICE_USER}:${SERVICE_GROUP}:0750"
-  ["${SHARED_DIR}"]="${SERVICE_USER}:${SERVICE_GROUP}:0700"
-  ["${SHARED_DIR}/pycache"]="${SERVICE_USER}:${SERVICE_GROUP}:0700"
+  ["${CONTENT_ROOT}"]="${SERVICE_USER}:${SERVICE_GROUP}:0755"
+  ["${SHARED_DIR}"]="${SERVICE_USER}:${SERVICE_GROUP}:0750"
+  ["${SHARED_DIR}/pycache"]="${SERVICE_USER}:${SERVICE_GROUP}:0750"
   ["${VENV_DIR}"]="${SERVICE_USER}:${SERVICE_GROUP}:0750"
   ["${CACHE_DIR}"]="${NGINX_USER}:${NGINX_USER}:0750"
   ["${ACME_WEBROOT}"]="${NGINX_USER}:${NGINX_USER}:0755"
+  # 插件根：loader.py 用 parents[4] 定位，缺失会导致插件静默不加载
+  ["${PLUGINS_EXT_REPO}"]="${SERVICE_USER}:${SERVICE_GROUP}:0755"
+  ["${PLUGINS_CUSTOM_HOST}"]="${SERVICE_USER}:${SERVICE_GROUP}:0755"
   ["${NGINX_LOG_DIR}"]="${NGINX_USER}:${NGINX_USER}:0750"
   ["${NGINX_SNIPPET_DIR}"]="root:root:0755"
 )
@@ -133,10 +136,17 @@ for d in "${!DIRS[@]}"; do
   fi
 done
 
+# OpenCloudOS 默认开 SELinux。新建目录的上下文不对时，
+# Nginx（www）会读不到文件，且报错只出现在 error_log 里。
+# 有 restorecon 就修一遍，没有就跳过（不因此中断脚本）。
+if command -v restorecon >/dev/null 2>&1 && [[ -d "${ACME_WEBROOT}" ]]; then
+  restorecon -R "$ACME_WEBROOT" 2>/dev/null || true
+fi
+
 # ---------------------------------------------------------------------------
-# ⑥ .env（口令与密钥）
+# ⑤ .env（口令与密钥）
 # ---------------------------------------------------------------------------
-step "⑥ .env"
+step "⑤ .env"
 if [[ -f "$ENV_FILE" ]]; then
   # 关键：已存在就**原样保留**。重跑脚本绝不能把运维改过的访问口令打回占位符，
   # 否则用户精心设置的口令会在某次例行初始化后突然失效。
@@ -165,8 +175,9 @@ METAPILOT_DATA_DIR=${DATA_DIR}
 METAPILOT_FRONTEND_DIST=${FRONTEND_DIST}
 
 # --- 服务 ---
+# 端口 8123：8000 已被同机其它项目占用，本项目绝不碰。
 BACKEND_HOST=127.0.0.1
-BACKEND_PORT=8000
+BACKEND_PORT=${BACKEND_PORT}
 # 服务器上不自动拉起本地向量模型（会下载数 GB 资源并拖慢启动）
 EMBEDDING_AUTO_START=false
 
@@ -187,39 +198,38 @@ if grep -q '^METAPILOT_SITE_PASSWORD=__CHANGE_ME__$' "$ENV_FILE"; then
 fi
 
 # ---------------------------------------------------------------------------
-# ⑦ Nginx 站点配置
+# ⑥ Nginx 站点配置
 # ---------------------------------------------------------------------------
-step "⑦ Nginx 站点配置"
+step "⑥ Nginx 站点配置"
 SITE_CONF="$(install_site_conf)"
 maybe_install_compression_extra "$SITE_CONF"
 
-# logrotate
+# logrotate：宝塔自己的日志轮转不管我们这个文件名，单独配一份
 install -m 0644 "${DEPLOY_SRC}/nginx/logrotate-metapilot.conf" "/etc/logrotate.d/metapilot"
 sed -i "s|/www/wwwlogs/mp\.yunchengai\.site|${NGINX_LOG_DIR}/${SITE_DOMAIN}|g" \
        "/etc/logrotate.d/metapilot"
 ok "logrotate 配置已安装"
 
 # ---------------------------------------------------------------------------
-# ⑧ 防火墙
+# ⑦ 防火墙
 # ---------------------------------------------------------------------------
-step "⑧ 防火墙"
-if command -v ufw >/dev/null 2>&1 && ufw status 2>/dev/null | grep -q "Status: active"; then
-  ufw allow 80/tcp  comment 'MetaPilot HTTP (ACME + HTTPS 跳转)' >/dev/null
-  ufw allow 443/tcp comment 'MetaPilot HTTPS' >/dev/null
-  ok "ufw 已放行 80/443"
-elif command -v firewall-cmd >/dev/null 2>&1; then
+step "⑦ 防火墙"
+# 本机 firewalld 是 inactive —— 此时 --reload 会报错，
+# 所以先判状态再决定要不要动。不因为「防火墙没开」就中断脚本。
+if systemctl is-active --quiet firewalld 2>/dev/null; then
   firewall-cmd --permanent --add-service=http  >/dev/null 2>&1 || true
   firewall-cmd --permanent --add-service=https >/dev/null 2>&1 || true
   firewall-cmd --reload >/dev/null 2>&1 || true
-  ok "firewalld 已放行 80/443"
+  ok "firewalld 运行中，已放行 80/443"
 else
-  warn "未检测到 ufw/firewalld。若云服务器另配了安全组，请手工放行 80/443。"
+  ok "firewalld 未运行（inactive），无需放行端口"
+  warn "若云厂商另配了安全组，请确认 80/443 已放行。"
 fi
 
 # ---------------------------------------------------------------------------
-# ⑨ systemd 服务
+# ⑧ systemd 服务
 # ---------------------------------------------------------------------------
-step "⑨ systemd 服务"
+step "⑧ systemd 服务"
 mkdir -p "$(dirname "$SERVICE_FILE")"
 render_template "${DEPLOY_SRC}/systemd/metapilot.service" "$SERVICE_FILE"
 chmod 0644 "$SERVICE_FILE"
@@ -228,9 +238,9 @@ systemctl enable "$SERVICE_NAME" >/dev/null 2>&1 || true
 ok "已安装并 enable ${SERVICE_FILE}（首次启动由 deploy.sh 完成）"
 
 # ---------------------------------------------------------------------------
-# ⑩ 校验并重载 Nginx
+# ⑨ 校验并重载 Nginx
 # ---------------------------------------------------------------------------
-step "⑩ 校验并重载 Nginx"
+step "⑨ 校验并重载 Nginx"
 reload_nginx
 
 # ---------------------------------------------------------------------------
@@ -240,17 +250,20 @@ ${_C_B}==================== 初始化完成 ====================${_C_0}
 
 下一步：
 
- 1. 设置访问口令（脚本刻意不代设，避免口令出现在任何脚本/日志里）：
-      nano ${ENV_FILE}
-      # 把 METAPILOT_SITE_PASSWORD=__CHANGE_ME__ 改成你自己的口令
+  1. 设置访问口令（脚本刻意不代设，避免口令出现在任何脚本/日志里）：
+       nano ${ENV_FILE}
+       # 把 METAPILOT_SITE_PASSWORD=__CHANGE_ME__ 改成你自己的口令
 
- 2. 签发 HTTPS 证书：
-      bash deploy/scripts/issue-cert.sh
+  2. 签发 HTTPS 证书（用宝塔已有的 acme.sh）：
+       bash deploy/scripts/issue-cert.sh
 
- 3. 首次部署（同步代码 + 构建前端 + 导入课程内容）：
-      bash deploy/scripts/deploy.sh
+  3. 首次部署（同步代码 + 前端在本地构建后推送 + 导入课程内容）：
+       SSH_HOST=106.53.163.170 SSH_PORT=22 SSH_USER=root bash deploy/scripts/deploy.sh
 
 说明：
- - /etc/nginx/ 下其它站点配置**未被触碰**，我们只写 ${NGINX_CONF_DIR}/${SITE_DOMAIN}.conf。
- - 宝塔面板未做任何改动。
+  - nginx 由宝塔托管，本脚本未安装/未修改 nginx。
+  - ${NGINX_CONF_DIR}/ 下其它站点配置**未被触碰**，我们只写 ${SITE_DOMAIN}.conf 一个文件。
+  - snippet 放在 ${NGINX_SNIPPET_DIR}/（**不在** vhost include 目录里）。
+  - 宝塔面板（/www/server/panel/）未做任何改动。
+  - 8000 端口（tests/qjy_backend）未受影响，本项目用 ${BACKEND_PORT}。
 EOF
