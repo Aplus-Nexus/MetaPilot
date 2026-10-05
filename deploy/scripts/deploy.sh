@@ -124,30 +124,47 @@ fi
 # 这同时把「tsc 类型错误」这类问题拦在推送之前，
 # 而不是等服务器上构建失败再走一遍回滚。
 step "步骤 0/6：本地构建前端"
+# FRONTEND_DIST 是**服务器上**的路径；本地构建产物在仓库里，是另一个目录。
+# 两者混用会让「构建完了却报缺 index.html」。
+LOCAL_FRONTEND_DIST="${REPO_ROOT}/client/dist"
 if [[ "$SERVER_ONLY" -eq 1 ]]; then
   warn "[服务器模式] 跳过本地构建 —— 请确认 ${APP_DIR}/client/dist 已由别的方式就位"
   [[ -f "${FRONTEND_DIST}/index.html" ]] || die "[服务器模式] ${FRONTEND_DIST}/index.html 不存在，无法继续"
 else
-  command -v pnpm >/dev/null 2>&1 || die "本机找不到 pnpm。前端构建需要 Node >= 20.19（当前服务器是 18，故必须在本地构建）"
   command -v node >/dev/null 2>&1 || die "本机找不到 node"
-  log "本机 Node $(node -v) / pnpm $(pnpm -v)"
   # Vite 8 的 engines 会在版本不满足时直接拒绝启动，这里提前给出可读的报错
   node -e 'const [a,b]=process.versions.node.split(".").map(Number);
            if(!((a===20&&b>=19)||a>=22)){console.error("需要 Node ^20.19.0 或 >=22.12.0，当前 "+process.versions.node);process.exit(1)}' \
     || die "本机 Node 版本过低，Vite 8 无法运行"
 
   pushd "${REPO_ROOT}/client" >/dev/null
-  # --frozen-lockfile：lockfile 与 package.json 不一致时**直接失败**，
-  # 避免装出一棵与仓库不同的依赖树 —— 这是构建不可复现的头号原因。
-  pnpm install --frozen-lockfile
   # VITE_BACKEND_URL 只影响 vite **dev server** 的代理目标。
   # 生产构建里前端一律走**同源相对路径** /api，由 Nginx 反代到后端，
   # 所以这里不需要、也不应该把后端地址烤进 bundle（烤进去等于把内网拓扑公开）。
-  pnpm run build
-  popd >/dev/null
+  #
+  # 包管理器按仓库里**实际存在的** lockfile 自动选择，不写死：
+  #   pnpm-lock.yaml    -> pnpm（--frozen-lockfile）
+  #   package-lock.json -> npm（npm ci）
+  # 写死 pnpm 会在用 npm 的仓库上直接 ERR_PNPM_NO_LOCKFILE 失败。
+  # 两者都用「lockfile 与 package.json 不一致即失败」的严格模式，
+  # 避免装出一棵与仓库不同的依赖树 —— 这是构建不可复现的头号原因。
+  if [[ -f "pnpm-lock.yaml" ]]; then
+    command -v pnpm >/dev/null 2>&1 || die "仓库用 pnpm-lock.yaml，但本机找不到 pnpm"
+    log "本机 Node $(node -v) / pnpm $(pnpm -v)"
+    pnpm install --frozen-lockfile
+    pnpm run build
+  elif [[ -f "package-lock.json" ]]; then
+    command -v npm >/dev/null 2>&1 || die "仓库用 package-lock.json，但本机找不到 npm"
+    log "本机 Node $(node -v) / npm $(npm -v)"
+    # npm ci：严格按 lockfile 安装，lockfile 与 package.json 不一致时直接失败
+    npm ci
+    npm run build
+  else
+    die "client/ 下既没有 pnpm-lock.yaml 也没有 package-lock.json，无法复现依赖"
+  fi
 
-  [[ -f "${FRONTEND_DIST}/index.html" ]] || die "本地构建产物缺少 index.html，构建失败"
-  ok "本地构建完成（$(du -sh "${FRONTEND_DIST}" 2>/dev/null | cut -f1)）"
+  [[ -f "${LOCAL_FRONTEND_DIST}/index.html" ]] || die "本地构建产物缺少 index.html，构建失败"
+  ok "本地构建完成（$(du -sh "${LOCAL_FRONTEND_DIST}" 2>/dev/null | cut -f1)）"
 fi
 
 # ===========================================================================
@@ -218,7 +235,9 @@ push_tree "${REPO_ROOT}" "$APP_DIR" 1
 #      直接复用会把刚构建好的产物全部过滤掉。
 #      用 --delete 是必须的：Vite 的产物文件名带内容 hash，
 #      不删旧文件会越积越多（每个版本留下几十 MB 的死资源）。
-push_tree "${FRONTEND_DIST}" "${FRONTEND_DIST}" 1 --exclude='.git/'
+#      【源路径必须用本地路径 LOCAL_FRONTEND_DIST，不是 FRONTEND_DIST】
+#      —— FRONTEND_DIST 指的是服务器上的路径，把它当本地源会得到不存在的目录。
+push_tree "${LOCAL_FRONTEND_DIST}" "${FRONTEND_DIST}" 1 --exclude='.git/'
 
 # 1.3 部署脚本自身（远端执行后续步骤时要用）
 push_tree "${DEPLOY_SRC}" "$REMOTE_DEPLOY_SRC" 0
@@ -254,7 +273,8 @@ set -euo pipefail
 source "${DEPLOY_SRC}/scripts/_common.sh"
 TS="$(date +%Y%m%d%H%M%S)"
 BK="${DEPLOY_ROOT}/shared/rollback/${TS}"
-mkdir -p "${DEPLOY_ROOT}/shared/rollback"
+# 注意：必须把 TS 子目录也建出来，否则 cp 到 ${BK}/backend 时找不到目录。
+mkdir -p "${BK}"
 # 只备份后端源码与前端产物（体量可控）；data/ 由 sync-content.sh 单独备份
 [[ -d "${APP_DIR}/backend" ]]    && cp -a "${APP_DIR}/backend"    "${BK}/backend"
 [[ -d "${APP_DIR}/client/dist" ]] && cp -a "${APP_DIR}/client/dist" "${BK}/dist"
