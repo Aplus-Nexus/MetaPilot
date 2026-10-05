@@ -68,6 +68,13 @@ class Settings(BaseSettings):
     # 插件商店（独立部署的 plugins-store 服务；留空 = 关闭商店功能）
     plugin_store_url: str = ""
 
+    # ---- 站点访问鉴权（生产部署用；默认关，本地开发与桌面打包完全不受影响）----
+    # 留空 = 不启用鉴权（/api/auth/state 返回 authRequired=false，全部接口放行）。
+    # 设置后：所有内容接口需先 POST /api/auth/login 换取 mp_session Cookie。
+    metapilot_site_password: str = ""
+    # 会话 token 的 HMAC 签名密钥；留空则进程内随机生成（重启后会话失效，仅告警不报错）。
+    metapilot_auth_secret: str = ""
+
 
 settings = Settings()
 if settings.data_dir:

@@ -44,7 +44,13 @@ def test_health():
     r = client.get("/api/health")
     assert r.status_code == 200
     assert r.json()["ok"] is True
-    assert r.json()["version"] == "1.1.4"
+    # 版本号取单一来源（app/version.py），不在测试里硬编码：
+    # 此前硬编码 1.1.4，项目版本升到 1.1.5 后此断言一直红着，属于与被测行为无关的失败。
+    from app.version import VERSION
+
+    assert r.json()["version"] == VERSION
+    # 内容版本：部署侧用来观察课程/资产是否变化（新增内容 → 必变）
+    assert isinstance(r.json()["contentVersion"], str)
 
 
 def test_vault_get_path():

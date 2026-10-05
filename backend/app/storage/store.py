@@ -11,6 +11,7 @@
 from __future__ import annotations
 
 import copy
+import hashlib
 import json
 import shutil
 import threading
@@ -116,6 +117,10 @@ def find_block(lib: dict, bid: str) -> tuple[Optional[dict], Optional[dict], Opt
 
 # ---------------- 库存储 ----------------
 
+# 库文件解析缓存的条目上限（防止库多且大时内存无界增长）
+MAX_CACHED_LIBS = 64
+
+
 class LibraryStore:
     def __init__(self, data_dir: str | Path):
         self.root = Path(data_dir)
@@ -123,8 +128,55 @@ class LibraryStore:
         self.index_path = self.root / "index.json"
         self.libs_dir.mkdir(parents=True, exist_ok=True)
         self.lock = threading.Lock()
+        # 库文件解析缓存：lid -> (mtime_ns, size, 解析结果)
+        # 为什么自己建缓存而不用 functools.lru_cache：解析 .mpf 的代价依赖磁盘上的**文件内容**，
+        # 而 lru_cache 只按参数 key 缓存，既看不到文件变化（改了库却返回旧树），
+        # 也没有任何办法在写入后主动失效。这里以 mtime_ns + size 作为有效性指纹，
+        # 写入（_save_lib）会显式失效，指纹同时兜住外部直接改文件的情况。
+        # 上限：库可能很大且数量不可控，按插入顺序淘汰最旧的，避免常驻内存无界增长。
+        self._lib_cache: dict[str, tuple] = {}
+        self._cache_lock = threading.Lock()
         if not self.index_path.exists():
             _write_json(self.index_path, {"libraries": []})
+
+    def _invalidate_lib_cache(self, lid: str) -> None:
+        """写入后立刻失效（不等下一次 mtime 比对，杜绝同粒度写入导致的陈旧命中）。"""
+        with self._cache_lock:
+            self._lib_cache.pop(lid, None)
+
+    def clear_lib_cache(self) -> None:
+        with self._cache_lock:
+            self._lib_cache.clear()
+
+    # ---- 内容版本（部署侧观察内容变化） ----
+
+    def content_version(self) -> str:
+        """index.json + libraries/*.mpf + assets/ 的稳定短哈希。
+
+        只看 (相对路径, mtime_ns, size)：内容文件可能很大，逐字节读会拖慢探针；
+        任何新增/删除/改动课程或资产都会改变其中一项，从而改变版本号。
+        目录顺序显式排序，保证同一份内容在任何机器上都算出同一个值。
+        """
+        entries: list[tuple] = []
+        index = self.index_path
+        if index.exists():
+            st = index.stat()
+            entries.append(("index.json", st.st_mtime_ns, st.st_size))
+        for lib_file in sorted(self.libs_dir.glob("*.mpf")):
+            st = lib_file.stat()
+            entries.append((f"libraries/{lib_file.name}", st.st_mtime_ns, st.st_size))
+        assets_dir = self.root / "assets"
+        if assets_dir.is_dir():
+            for path in sorted(assets_dir.rglob("*")):
+                if not path.is_file():
+                    continue
+                st = path.stat()
+                rel = path.relative_to(self.root).as_posix()
+                entries.append((rel, st.st_mtime_ns, st.st_size))
+        digest = hashlib.sha256()
+        for rel, mtime_ns, size in entries:
+            digest.update(f"{rel}\0{mtime_ns}\0{size}\0".encode("utf-8"))
+        return digest.hexdigest()[:12]
 
     # ---- 内部 ----
     def _load_index(self) -> list[dict]:
@@ -141,23 +193,45 @@ class LibraryStore:
     def _lib_path(self, lid: str) -> Path:
         return self.libs_dir / f"{lid}.mpf"
 
+    def _parse_lib_cached(self, mpf_path: Path, lid: str) -> dict:
+        """解析 .mpf 为库 dict，按 mtime_ns + size 缓存（写入/外部改动都会失效）。
+
+        只缓存**解析结果**，每次返回深拷贝：调用方（各写接口）会就地修改库对象，
+        若把缓存对象直接交出去，未落盘的改动会污染缓存并被后续请求读到。
+        """
+        st = mpf_path.stat()
+        fingerprint = (st.st_mtime_ns, st.st_size)
+        with self._cache_lock:
+            hit = self._lib_cache.get(lid)
+            if hit is not None and hit[0] == fingerprint and hit[1] == mpf_path:
+                return copy.deepcopy(hit[2])
+
+        parsed = mpf_service.parse_mpf(mpf_path.read_text(encoding="utf-8"))
+        if not parsed["ok"]:
+            raise KeyError(f"库文件损坏: {lid}: {'; '.join(parsed['errors'])}")
+        meta = parsed["meta"]
+        lib = {
+            "id": lid,
+            "name": meta["name"],
+            "description": meta["description"],
+            "createdAt": meta.get("createdAt") or now_iso(),
+            "updatedAt": meta.get("updatedAt") or now_iso(),
+            "folders": parsed["content"].get("folders") or parsed["content"].get("collections") or [],
+        }
+        with self._cache_lock:
+            self._lib_cache[lid] = (fingerprint, mpf_path, lib)
+            # dict 保序 → 最旧插入的在前；超上限时按插入顺序淘汰（近似 LRU）
+            while len(self._lib_cache) > MAX_CACHED_LIBS:
+                self._lib_cache.pop(next(iter(self._lib_cache)), None)
+        return copy.deepcopy(lib)
+
     def _load_lib(self, lid: str) -> dict:
         mpf_path = self._lib_path(lid)
         json_path = self.libs_dir / f"{lid}.json"
         if mpf_path.exists():
-            parsed = mpf_service.parse_mpf(mpf_path.read_text(encoding="utf-8"))
-            if not parsed["ok"]:
-                raise KeyError(f"库文件损坏: {lid}: {'; '.join(parsed['errors'])}")
-            meta = parsed["meta"]
-            lib = {
-                "id": lid,
-                "name": meta["name"],
-                "description": meta["description"],
-                "createdAt": meta.get("createdAt") or now_iso(),
-                "updatedAt": meta.get("updatedAt") or now_iso(),
-                "folders": parsed["content"].get("folders") or parsed["content"].get("collections") or [],
-            }
-            # 置顶标记存索引摘要（index.json），不进入 .mpf 内容
+            lib = self._parse_lib_cached(mpf_path, lid)
+            # 置顶标记存索引摘要（index.json），不进入 .mpf 内容：
+            # 它与 isDefault 都可能被**不改库文件**的操作改动，故不缓存，每次实时取值。
             for it in self._load_index():
                 if it["id"] == lid:
                     lib["pinned"] = bool(it.get("pinned"))
@@ -187,6 +261,8 @@ class LibraryStore:
         tmp = mpf_path.with_suffix(mpf_path.suffix + ".tmp")
         tmp.write_text(mpf_service.serialize_mpf(doc), encoding="utf-8")
         tmp.replace(mpf_path)
+        # 写入后立即失效缓存，保证「改完内容立刻读到新内容」（否则同请求内的后续读取会拿到旧树）
+        self._invalidate_lib_cache(lib["id"])
         self._refresh_index_item(lib)
 
     def _refresh_index_item(self, lib: dict) -> None:
@@ -353,6 +429,7 @@ class LibraryStore:
             path = self._lib_path(lid)
             if path.exists():
                 path.unlink()
+            self._invalidate_lib_cache(lid)
             old = self.libs_dir / f"{lid}.json"
             if old.exists():
                 old.unlink()

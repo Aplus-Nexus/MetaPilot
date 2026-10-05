@@ -7,18 +7,20 @@ import os
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 
 from .config import DATA_DIR, settings
 from .version import VERSION as APP_VERSION
+from .http_middleware import ContentCacheMiddleware, SiteAuthMiddleware
 from .services.ai_config import AIConfig
 from .services.ai_gateway import AIGateway
 from .services.local_servers import LocalServersManager
 from .services.ollama import OllamaClient
+from .services.site_auth import AuthManager
 from .storage.store import LibraryStore
-from .api import ai_chat, ai_settings, bulk, documents, kinds, libraries, mpf, notes, ollama, plugin_store, plugins, stats_core
+from .api import ai_chat, ai_settings, auth as auth_router, bulk, documents, kinds, libraries, mpf, notes, ollama, plugin_store, plugins, stats_core
 from .api import settings as settings_router
 from .plugins.base import manager
 from .plugins.loader import load_plugins
@@ -44,12 +46,22 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="MetaPilot", version=APP_VERSION, lifespan=lifespan)
 
+# 中间件顺序（Starlette 中「后 add 的在最外层」）：
+#   CORS（最外，保证 401/304 也带 CORS 头，前端 fetch 不会因缺头报 CORS 错）
+#     └─ ContentCache（ETag / Cache-Control / 写后 Clear-Site-Data）
+#         └─ SiteAuth（/api/** 内容接口统一 401）
+# 鉴权放在路由解析之前：插件经 app.include_router 自行注册路由，路由级依赖覆盖不到它们。
+app.add_middleware(SiteAuthMiddleware)
+app.add_middleware(ContentCacheMiddleware)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+# 站点访问鉴权（未设置 METAPILOT_SITE_PASSWORD 时 authRequired=false，全部放行）
+app.state.auth = AuthManager()
 
 app.state.store = LibraryStore(DATA_DIR)
 
@@ -70,19 +82,26 @@ register_core_widgets()
 # 官方核心 .mpf 解析：doc / canvas 类型
 register_core_mpf_types()
 
-app.include_router(libraries.router)
-app.include_router(documents.router)
-app.include_router(bulk.router)
-app.include_router(notes.router)
-app.include_router(plugins.router)
-app.include_router(plugin_store.router)
-app.include_router(stats_core.router)
-app.include_router(settings_router.router)
-app.include_router(mpf.router)
-app.include_router(kinds.router)
-app.include_router(ai_settings.router)
-app.include_router(ai_chat.router)
-app.include_router(ollama.router)
+# 鉴权四件套自身不需要鉴权（否则无法登录）；其余内容接口统一挂 require_auth。
+# 中间件已做全量兜底，这里再挂一层依赖是「双保险」：即便有人调整中间件顺序，
+# 核心路由仍会先过鉴权，且行为（401 + JSON detail）在 OpenAPI 里也可见。
+_auth_deps = [Depends(auth_router.require_auth)]
+
+# 鉴权路由（/api/auth/*）豁免，其余内容接口默认鉴权
+app.include_router(auth_router.router)
+app.include_router(libraries.router, dependencies=_auth_deps)
+app.include_router(documents.router, dependencies=_auth_deps)
+app.include_router(bulk.router, dependencies=_auth_deps)
+app.include_router(notes.router, dependencies=_auth_deps)
+app.include_router(plugins.router, dependencies=_auth_deps)
+app.include_router(plugin_store.router, dependencies=_auth_deps)
+app.include_router(stats_core.router, dependencies=_auth_deps)
+app.include_router(settings_router.router, dependencies=_auth_deps)
+app.include_router(mpf.router, dependencies=_auth_deps)
+app.include_router(kinds.router, dependencies=_auth_deps)
+app.include_router(ai_settings.router, dependencies=_auth_deps)
+app.include_router(ai_chat.router, dependencies=_auth_deps)
+app.include_router(ollama.router, dependencies=_auth_deps)
 
 # 插件系统：扫描 PLUGINS_DIR（源码默认工作区平级 backend-plugins-repo，可被 METAPILOT_PLUGINS_DIR 覆盖）
 # 物理目录加载全部插件并挂载路由。
@@ -96,7 +115,24 @@ for info in manager.list():
 
 @app.get("/api/health")
 def health():
-    return {"ok": True, "version": APP_VERSION, "dataDir": str(DATA_DIR)}
+    # contentVersion：对 index.json + libraries/*.mpf + assets/ 的 (路径, mtime, size) 稳定哈希。
+    # 部署侧用它观察内容版本是否已随新课程/新资产变化（新增内容 → 版本号必变）。
+    try:
+        content_version = app.state.store.content_version()
+    except OSError:
+        # 探针不能因为磁盘瞬时异常整体 500，否则网关会把后端误判为不可用
+        content_version = ""
+    payload = {
+        "ok": True,
+        "version": APP_VERSION,
+        "contentVersion": content_version,
+    }
+    # /api/health 对未授权者匿名开放（网关与探针需要），因此**不能**在这里
+    # 泄露服务器绝对路径 —— 站点一旦上线，dataDir 会把磁盘布局与账号名
+    # 一起暴露给公网。本地开发/桌面打包时鉴权本就没开，保持原有返回不变。
+    if not app.state.auth.auth_required:
+        payload["dataDir"] = str(DATA_DIR)
+    return payload
 
 
 # ---------------- 桌面打包：托管前端构建产物（SPA） ----------------
