@@ -45,14 +45,16 @@ SSH_USER="${SSH_USER:-root}"
 
 SERVER_ONLY=0
 SKIP_CONTENT=0
+SKIP_FRONTEND=0
 for arg in "$@"; do
   case "$arg" in
     --server-only)  SERVER_ONLY=1 ;;
     --skip-content) SKIP_CONTENT=1 ;;
+    --skip-frontend) SKIP_FRONTEND=1 ;;
     -h|--help)
       sed -n '2,25p' "${BASH_SOURCE[0]}" | sed 's/^#\{1,\} \{0,1\}//'
       exit 0 ;;
-    *) die "未知参数：${arg}（可用：--server-only / --skip-content / -h）" ;;
+    *) die "未知参数：${arg}（可用：--server-only / --skip-content / --skip-frontend / -h）" ;;
   esac
 done
 
@@ -127,9 +129,13 @@ step "步骤 0/6：本地构建前端"
 # FRONTEND_DIST 是**服务器上**的路径；本地构建产物在仓库里，是另一个目录。
 # 两者混用会让「构建完了却报缺 index.html」。
 LOCAL_FRONTEND_DIST="${REPO_ROOT}/client/dist"
-if [[ "$SERVER_ONLY" -eq 1 ]]; then
-  warn "[服务器模式] 跳过本地构建 —— 请确认 ${APP_DIR}/client/dist 已由别的方式就位"
-  [[ -f "${FRONTEND_DIST}/index.html" ]] || die "[服务器模式] ${FRONTEND_DIST}/index.html 不存在，无法继续"
+if [[ "$SERVER_ONLY" -eq 1 || "$SKIP_FRONTEND" -eq 1 ]]; then
+  if [[ "$SKIP_FRONTEND" -eq 1 && "$SERVER_ONLY" -eq 0 ]]; then
+    warn "复用本地已验证的前端构建产物（--skip-frontend）"
+  else
+    warn "[服务器模式] 跳过本地构建"
+  fi
+  [[ -f "${LOCAL_FRONTEND_DIST}/index.html" ]] || die "本地 client/dist/index.html 不存在，请先运行 npm run build"
 else
   command -v node >/dev/null 2>&1 || die "本机找不到 node"
   # Vite 8 的 engines 会在版本不满足时直接拒绝启动，这里提前给出可读的报错
