@@ -148,6 +148,18 @@ def test_move_requires_target_folder():
     assert r.status_code == 400
 
 
+def test_move_rejects_parent_without_target_folder():
+    """目标子文件夹不能脱离顶层文件夹单独传入，否则会触发空目标树访问。"""
+    a = _lib("库A")
+    course = _course(a["id"])
+    r = client.post(
+        "/api/bulk/move",
+        json={"topFolderIds": [course["id"]], "targetLibraryId": a["id"], "targetParentId": "orphan"},
+    )
+    assert r.status_code == 400
+    assert "targetFolderId" in r.json()["detail"]
+
+
 def test_delete_subfolder_across_libraries():
     """回归：嵌套文件夹所在库不是 index 的第一个库时删除应成功（原实现会在首个不含它的库抛 KeyError）。"""
     a, b = _lib("库A"), _lib("库B")

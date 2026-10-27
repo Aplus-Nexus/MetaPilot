@@ -8,7 +8,7 @@
  * - MoveDialog：移动到弹窗（先选目标库，再选目标顶层文件夹；顶层集合整体换库）
  * - useBulkOps：复制/移动/删除/重命名/打开的公共逻辑
  */
-import { useEffect, useMemo, useState } from "react"
+import { useCallback, useEffect, useMemo, useState } from "react"
 import { useNavigate } from "react-router-dom"
 import { BookOpen, Copy, ExternalLink, FolderInput, Pencil, Trash2 } from "lucide-react"
 import { createPortal } from "react-dom"
@@ -154,16 +154,24 @@ export function MoveDialog({
   const [libId, setLibId] = useState("")
   const [folderId, setFolderId] = useState(ROOT_VALUE)
   const [busy, setBusy] = useState(false)
+  const [loadError, setLoadError] = useState<string | null>(null)
+
+  const loadLibraries = useCallback(async () => {
+    setLoadError(null)
+    try {
+      setLibraries(await api.listLibraries())
+    } catch (e) {
+      setLibraries([])
+      setLoadError(e instanceof Error ? e.message : t("common.loadFailed"))
+    }
+  }, [t])
 
   useEffect(() => {
     if (!open) return
     setLibId("")
     setFolderId(ROOT_VALUE)
-    api
-      .listLibraries()
-      .then(setLibraries)
-      .catch(() => {})
-  }, [open])
+    void loadLibraries()
+  }, [open, loadLibraries])
 
   const candidates = useMemo(
     () => libraries.filter((l) => !excludeLibraryIds.includes(l.id)),
@@ -181,6 +189,8 @@ export function MoveDialog({
     try {
       await onSubmit({ libraryId: libId, folderId: folderId === ROOT_VALUE ? "" : folderId })
       onClose()
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : t("common.failed"))
     } finally {
       setBusy(false)
     }
@@ -193,7 +203,14 @@ export function MoveDialog({
           <DialogTitle>{t("core.library.moveTitle")}</DialogTitle>
           <DialogDescription>{t("core.library.moveDesc")}</DialogDescription>
         </DialogHeader>
-        <div className="space-y-3">
+        {loadError ? (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-destructive/40 bg-destructive/5 px-3 py-3">
+            <p className="min-w-0 text-sm text-destructive">{t("common.loadFailed")}：{loadError}</p>
+            <Button variant="outline" size="sm" onClick={() => void loadLibraries()} disabled={busy}>
+              {t("common.retry")}
+            </Button>
+          </div>
+        ) : <div className="space-y-3">
           <div className="space-y-1.5">
             <Label>{t("core.library.targetLibrary")}</Label>
             <Select value={libId} onValueChange={(v) => { setLibId(v); setFolderId(ROOT_VALUE) }}>
@@ -232,7 +249,7 @@ export function MoveDialog({
               </Select>
             </div>
           )}
-        </div>
+        </div>}
         <DialogFooter>
           <Button variant="outline" onClick={onClose} disabled={busy}>
             {t("common.cancel")}
@@ -276,20 +293,28 @@ export function useBulkOps(deps: BulkOpsDeps) {
       placeholder: t("core.library.namePlaceholder"),
     })
     if (name == null || !name.trim() || name.trim() === item.name) return
-    if (item.type === "doc") {
-      await api.updateDocument(item.id, { name: name.trim(), docType: item.kind ?? "study" })
-    } else {
-      await api.updateFolder(item.id, { name: name.trim() })
+    try {
+      if (item.type === "doc") {
+        await api.updateDocument(item.id, { name: name.trim(), docType: item.kind ?? "study" })
+      } else {
+        await api.updateFolder(item.id, { name: name.trim() })
+      }
+      toast.success(t("core.library.renamed"))
+      await deps.onDone()
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : t("core.edit.renameFailed"))
     }
-    toast.success(t("core.library.renamed"))
-    await deps.onDone()
   }
 
   const duplicate = async (items: OpItem[]) => {
-    const res = await api.bulkDuplicate(buildBulkRefs(items), t("core.library.suffix"))
-    if (res.copied > 0) {
-      toast.success(t("core.library.duplicated"))
-      await deps.onDone()
+    try {
+      const res = await api.bulkDuplicate(buildBulkRefs(items), t("core.library.suffix"))
+      if (res.copied > 0) {
+        toast.success(t("core.library.duplicated"))
+        await deps.onDone()
+      }
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : t("common.failed"))
     }
   }
 
@@ -301,10 +326,14 @@ export function useBulkOps(deps: BulkOpsDeps) {
       destructive: true,
     })
     if (!ok) return
-    const res = await api.bulkDelete(buildBulkRefs(items))
-    if (res.deleted > 0) {
-      toast.success(t("core.library.deletedLib"))
-      await deps.onDone()
+    try {
+      const res = await api.bulkDelete(buildBulkRefs(items))
+      if (res.deleted > 0) {
+        toast.success(t("core.library.deletedLib"))
+        await deps.onDone()
+      }
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : t("core.edit.deleteFailed"))
     }
   }
 
@@ -316,14 +345,18 @@ export function useBulkOps(deps: BulkOpsDeps) {
 
   const submitMove = async (target: { libraryId: string; folderId: string }) => {
     if (!moveTarget) return
-    await api.bulkMove(buildBulkRefs(moveTarget.items), {
-      targetLibraryId: target.libraryId,
-      targetFolderId: target.folderId || undefined,
-      targetParentId: "",
-    })
-    toast.success(t("core.library.moved"))
-    setMoveTarget(null)
-    await deps.onDone()
+    try {
+      await api.bulkMove(buildBulkRefs(moveTarget.items), {
+        targetLibraryId: target.libraryId,
+        targetFolderId: target.folderId || undefined,
+        targetParentId: "",
+      })
+      toast.success(t("core.library.moved"))
+      setMoveTarget(null)
+      await deps.onDone()
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : t("core.edit.moveFailed"))
+    }
   }
 
   return { open, navigateTo, rename, duplicate, remove, move, moveTarget, setMoveTarget, submitMove }

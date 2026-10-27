@@ -68,12 +68,14 @@ export function ChoiceBlock({ block }: Props) {
 
   function toggle(i: number) {
     if (submitted || q.timeup) return
-    setSelected((prev) => {
-      const next = multiple ? (prev.includes(i) ? prev.filter((x) => x !== i) : [...prev, i]) : [i]
-      // 选中也算「做过」（未提交也保存，便于刷新后保留勾选）
-      save(blockId, next, false)
-      return next
-    })
+    const next = multiple
+      ? (selected.includes(i) ? selected.filter((x) => x !== i) : [...selected, i])
+      : [i]
+    setSelected(next)
+    // 选中也算「做过」（未提交也保存，便于刷新后保留勾选）。
+    // 放在 setState updater 外，避免 updater 执行期间更新 AnswerProvider，
+    // 从而触发 React 的“Cannot update a component while rendering…”警告。
+    save(blockId, next, false)
   }
 
   function submit() {

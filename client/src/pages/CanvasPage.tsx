@@ -11,6 +11,7 @@ import { symlinkCanvasOpen, symlinkCanvasSave } from "@/plugins/symlink/api"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Skeleton } from "@/components/ui/skeleton"
+import { PageError } from "@/components/layout/AsyncState"
 import { cn } from "@/lib/utils"
 import { useDialogs } from "@/components/ui/dialog-provider"
 import {
@@ -31,7 +32,6 @@ import {
 function genId(prefix: string) {
   return `${prefix}${Math.random().toString(36).slice(2, 9)}`
 }
-
 /** 节点连接点（四边中点），用于拖拽创建连线。 */
 const SIDES = [
   { key: "top", dx: 0.5, dy: 0 },
@@ -137,6 +137,7 @@ export default function CanvasPage() {
   const isExternal = Boolean(mountId) && filePath !== null
   const fileName = (filePath ?? "").split("/").filter(Boolean).pop() ?? ""
   const [col, setCol] = useState<Folder | null>(null)
+  const [loadError, setLoadError] = useState<string | null>(null)
   const [nodes, setNodes] = useState<CanvasNode[]>([])
   const [edges, setEdges] = useState<CanvasEdge[]>([])
   const [dirty, setDirty] = useState(false)
@@ -196,6 +197,8 @@ export default function CanvasPage() {
   const suppressCtxMenuRef = useRef(false)
 
   const load = useCallback(async () => {
+    setLoadError(null)
+    setCol(null)
     if (isExternal) {
       try {
         const opened = await symlinkCanvasOpen(mountId, filePath ?? "")
@@ -204,22 +207,27 @@ export default function CanvasPage() {
         setNodes(opened.canvas?.nodes ?? [])
         setEdges(opened.canvas?.edges ?? [])
       } catch (e) {
-        toast.error(e instanceof Error ? e.message : t("core.canvas.openFailed"))
+        setLoadError(e instanceof Error ? e.message : t("core.canvas.openFailed"))
         return
       }
     } else {
       if (!cid) return
-      const c = await api.getFolder(cid)
-      setCol(c)
-      setNodes(c.canvas?.nodes ?? [])
-      setEdges(c.canvas?.edges ?? [])
+      try {
+        const c = await api.getFolder(cid)
+        setCol(c)
+        setNodes(c.canvas?.nodes ?? [])
+        setEdges(c.canvas?.edges ?? [])
+      } catch (e) {
+        setLoadError(e instanceof Error ? e.message : t("core.canvas.openFailed"))
+        return
+      }
     }
     setSelectedIds([])
     setSelectedEdgeId(null)
     undoStack.current = []
     redoStack.current = []
     setDirtySync(false)
-  }, [cid, isExternal, mountId, filePath, fileName, navigate, t])
+  }, [cid, isExternal, mountId, filePath, fileName, t])
 
   useEffect(() => {
     load()
@@ -1022,6 +1030,10 @@ export default function CanvasPage() {
   const centerOf = (node: CanvasNode, side?: string) => {
     const s = side ? SIDES.find((x) => x.key === side) : undefined
     return { x: node.x + node.width * (s?.dx ?? 0.5), y: node.y + node.height * (s?.dy ?? 0.5) }
+  }
+
+  if (loadError) {
+    return <PageError message={loadError} onRetry={() => void load()} />
   }
 
   if (!col) {

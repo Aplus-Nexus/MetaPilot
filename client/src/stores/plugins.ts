@@ -6,6 +6,7 @@ import { usePluginRuntime } from "@/plugins/runtime"
 interface PluginsState {
   plugins: PluginInfo[]
   loaded: boolean
+  error: string | null
   refresh: () => Promise<void>
   /** 切换插件启用状态并同步本地缓存 */
   setEnabled: (id: string, enabled: boolean) => Promise<void>
@@ -16,16 +17,23 @@ interface PluginsState {
 export const usePluginsStore = create<PluginsState>((set, get) => ({
   plugins: [],
   loaded: false,
+  error: null,
 
   refresh: async () => {
-    const plugins = await api.listPlugins()
-    set({ plugins, loaded: true })
-    // 第三方插件带前端 bundle（frontendUrl）且启用 → 运行时动态加载 UI，
-    // frontend.js 执行后经 window.MetaPilotPluginRegistry 注册路由/导航
-    for (const p of plugins) {
-      if (p.frontendUrl && p.enabled) {
-        usePluginRuntime.getState().load(p.id, p.frontendUrl).catch(() => {})
+    set({ error: null })
+    try {
+      const plugins = await api.listPlugins()
+      set({ plugins, loaded: true, error: null })
+      // 第三方插件带前端 bundle（frontendUrl）且启用 → 运行时动态加载 UI，
+      // frontend.js 执行后经 window.MetaPilotPluginRegistry 注册路由/导航
+      for (const p of plugins) {
+        if (p.frontendUrl && p.enabled) {
+          usePluginRuntime.getState().load(p.id, p.frontendUrl).catch(() => {})
+        }
       }
+    } catch (e) {
+      set({ loaded: false, error: e instanceof Error ? e.message : String(e) })
+      throw e
     }
   },
 

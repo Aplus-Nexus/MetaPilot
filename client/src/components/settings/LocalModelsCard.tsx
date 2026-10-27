@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react"
-import { Cpu, Download, Play, Square } from "lucide-react"
+import { Cpu, Download, Play, RefreshCw, Square } from "lucide-react"
 import { toast } from "@/lib/toast"
 
 import { useT } from "@/i18n"
@@ -25,14 +25,17 @@ const KIND_LABEL: Record<string, string> = {
 export function LocalModelsCard() {
   const t = useT()
   const [models, setModels] = useState<LocalModelStatus[] | null>(null)
+  const [loadError, setLoadError] = useState<string | null>(null)
 
   const load = useCallback(async () => {
+    setLoadError(null)
     try {
       const list = await aiLocalModels()
       setModels(list)
       return list
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : t("sys.ai.loadFailed"))
+      setModels(null)
+      setLoadError(e instanceof Error ? e.message : t("sys.ai.loadFailed"))
       return null
     }
   }, [t])
@@ -50,21 +53,33 @@ export function LocalModelsCard() {
   }, [models, load])
 
   async function download(m: LocalModelStatus) {
-    const r = await aiLocalModelDownload(m.kind, m.model)
-    toast.success(r.message ?? t("sys.ai.download"))
-    load()
+    try {
+      const r = await aiLocalModelDownload(m.kind, m.model)
+      toast.success(r.message ?? t("sys.ai.download"))
+      void load()
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : t("sys.ai.loadFailed"))
+    }
   }
 
   async function start(m: LocalModelStatus) {
-    const r = await aiLocalModelStart(m.kind, m.model)
-    if (r.started) toast.success(r.message ?? t("sys.ai.start"))
-    else toast.error(r.error ?? t("sys.ai.startFailed"))
-    load()
+    try {
+      const r = await aiLocalModelStart(m.kind, m.model)
+      if (r.started) toast.success(r.message ?? t("sys.ai.start"))
+      else toast.error(r.error ?? t("sys.ai.startFailed"))
+      void load()
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : t("sys.ai.startFailed"))
+    }
   }
 
   async function stop(m: LocalModelStatus) {
-    await aiLocalModelStop(m.kind)
-    load()
+    try {
+      await aiLocalModelStop(m.kind)
+      void load()
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : t("sys.ai.loadFailed"))
+    }
   }
 
   return (
@@ -77,7 +92,15 @@ export function LocalModelsCard() {
         <CardDescription>{t("sys.ai.localDesc")}</CardDescription>
       </CardHeader>
       <CardContent className="space-y-2">
-        {!models ? (
+        {!models && loadError ? (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-destructive/40 bg-destructive/5 px-3 py-3">
+            <p className="min-w-0 text-sm text-destructive">{t("common.loadFailed")}：{loadError}</p>
+            <Button variant="outline" size="sm" onClick={() => void load()}>
+              <RefreshCw className="size-3.5" />
+              {t("common.retry")}
+            </Button>
+          </div>
+        ) : !models ? (
           <Skeleton className="h-16 w-full" />
         ) : (
           models.map((m) => (

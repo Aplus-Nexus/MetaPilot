@@ -126,6 +126,61 @@ def test_import_replaces_same_package():
     assert lib["folders"][0]["id"] == new_cid
 
 
+def test_failed_reimport_keeps_previous_course(monkeypatch):
+    """替换导入在新内容创建失败时应保留旧版本，方便用户重试。"""
+    z = make_zip(sample_manifest(), {"interactives/demo.html": b"v1"})
+    first = client.post("/api/plugins/course/import", files={"file": ("c.zip", z, "application/zip")})
+    assert first.status_code == 200
+    lib_id = first.json()["libraryId"]
+    old_cid = first.json()["imported"][0]["collectionId"]
+
+    original = app.state.store.create_document
+
+    def fail_create_document(*args, **kwargs):
+        raise OSError("simulated disk failure")
+
+    monkeypatch.setattr(app.state.store, "create_document", fail_create_document)
+    failed = client.post(
+        "/api/plugins/course/import",
+        data={"libraryId": lib_id},
+        files={"file": ("c.zip", z, "application/zip")},
+    )
+    assert failed.status_code == 500
+    monkeypatch.setattr(app.state.store, "create_document", original)
+
+    lib = client.get(f"/api/libraries/{lib_id}").json()
+    matching = [f for f in lib["folders"] if f.get("packageId") == "demo-course"]
+    assert [f["id"] for f in matching] == [old_cid]
+
+
+def test_failed_asset_write_rolls_back_new_course(monkeypatch):
+    """资产落盘失败时不应留下半成品，旧版本仍可用。"""
+    z = make_zip(sample_manifest(), {"interactives/demo.html": b"v1"})
+    first = client.post("/api/plugins/course/import", files={"file": ("c.zip", z, "application/zip")})
+    assert first.status_code == 200
+    lib_id = first.json()["libraryId"]
+    old_cid = first.json()["imported"][0]["collectionId"]
+
+    original = Path.write_bytes
+
+    def fail_asset_write(path: Path, content: bytes):
+        if "assets" in path.parts:
+            raise OSError("simulated asset disk failure")
+        return original(path, content)
+
+    monkeypatch.setattr(Path, "write_bytes", fail_asset_write)
+    failed = client.post(
+        "/api/plugins/course/import",
+        data={"libraryId": lib_id},
+        files={"file": ("c.zip", z, "application/zip")},
+    )
+    assert failed.status_code == 500
+
+    lib = client.get(f"/api/libraries/{lib_id}").json()
+    matching = [f for f in lib["folders"] if f.get("packageId") == "demo-course"]
+    assert [f["id"] for f in matching] == [old_cid]
+
+
 def test_import_invalid_zip():
     r = client.post("/api/plugins/course/import",
                     files={"file": ("bad.zip", b"not a zip", "application/zip")})

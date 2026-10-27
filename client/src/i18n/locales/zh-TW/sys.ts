@@ -144,6 +144,8 @@ export const sysZhTW: Record<string, string> = {
   "sys.vault.placeholder": "新目錄絕對路徑（必須為空）",
   "sys.vault.migrate": "遷移",
   "sys.vault.migrating": "遷移中...",
+  "sys.vault.migrateConfirmTitle": "確認遷移資料目錄？",
+  "sys.vault.migrateConfirmDesc": "文件庫、進度、統計與 AI 索引會複製到「{path}」，確認後會刪除目前目錄中的來源檔案。",
   "sys.vault.migrated": "已遷移到 {path}，重啟後端生效",
   "sys.vault.migrateFailed": "遷移失敗",
 }

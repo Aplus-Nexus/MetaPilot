@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react"
+import { useCallback, useEffect, useMemo, useState } from "react"
 import { Bot, CircleDollarSign, KeyRound, Plus, Save, Trash2, Zap } from "lucide-react"
 import { toast } from "@/lib/toast"
 
@@ -30,6 +30,7 @@ const NUM = /^-?\d*\.?\d*$/
 export function AiProviderCard() {
   const t = useT()
   const [config, setConfig] = useState<AIConfigPublic | null>(null)
+  const [loadError, setLoadError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const [testing, setTesting] = useState(false)
   const [testResult, setTestResult] = useState<{ ok: boolean; text: string } | null>(null)
@@ -45,9 +46,10 @@ export function AiProviderCard() {
   const [currency, setCurrency] = useState("$")
   const [prices, setPrices] = useState<PriceRow[]>([])
 
-  useEffect(() => {
-    aiGetConfig()
-      .then((c) => {
+  const load = useCallback(async () => {
+    setLoadError(null)
+    try {
+      const c = await aiGetConfig()
         setConfig(c)
         setProvider(c.provider)
         setBaseUrl(c.baseUrl)
@@ -65,9 +67,15 @@ export function AiProviderCard() {
             currency: p.currency,
           })),
         )
-      })
-      .catch((e) => toast.error(e instanceof Error ? e.message : t("sys.ai.loadFailed")))
+    } catch (e) {
+      setConfig(null)
+      setLoadError(e instanceof Error ? e.message : t("sys.ai.loadFailed"))
+    }
   }, [t])
+
+  useEffect(() => {
+    void load()
+  }, [load])
 
   const providerLabel = useMemo(() => {
     const map: Record<string, string> = {
@@ -142,7 +150,14 @@ export function AiProviderCard() {
         <CardDescription>{t("sys.ai.desc")}</CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
-        {!config ? (
+        {!config && loadError ? (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-destructive/40 bg-destructive/5 px-3 py-3">
+            <p className="min-w-0 text-sm text-destructive">{t("common.loadFailed")}：{loadError}</p>
+            <Button variant="outline" size="sm" onClick={() => void load()}>
+              {t("common.retry")}
+            </Button>
+          </div>
+        ) : !config ? (
           <Skeleton className="h-24 w-full" />
         ) : (
           <>

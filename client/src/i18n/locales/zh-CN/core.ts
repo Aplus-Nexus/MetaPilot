@@ -265,6 +265,7 @@ export const coreZhCN: Record<string, string> = {
   "core.edit.deleteFolderTitle": "删除文件夹",
   "core.edit.deleteFolderDesc": "删除该文件夹？其下所有子文件夹与文档将被一并删除，不可恢复。",
   "core.edit.createFailed": "创建失败",
+  "core.edit.saveFailed": "保存失败",
   "core.edit.renameFailed": "重命名失败",
   "core.edit.deleteFailed": "删除失败",
   "core.edit.moveFailed": "移动失败",

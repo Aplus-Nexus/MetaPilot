@@ -43,6 +43,7 @@ export const insightZhCN: Record<string, string> = {
   "insight.loadResourcesFailed": "加载数据源失败",
   "insight.startServiceToast": "服务启动中（首次运行会自动下载所选模型）",
   "insight.startFailed": "启动失败",
+  "insight.stopFailed": "停止失败",
   "insight.serviceStopped": "服务已停止",
   "insight.indexDone": "索引完成：{ok}/{total} 个数据源",
   "insight.indexFailed": "索引失败",

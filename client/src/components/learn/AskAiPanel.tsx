@@ -10,7 +10,7 @@ import { useAskAiStore } from "@/stores/ask-ai"
 import { cn } from "@/lib/utils"
 
 /** 阅读页左下角「问 AI」：按钮 + 弹出式问答面板（全局状态，切换页面不丢失对话）。 */
-export function AskAiPanel() {
+export function AskAiPanel({ inline = false }: { inline?: boolean }) {
   const t = useT()
   const {
     open,
@@ -49,14 +49,8 @@ export function AskAiPanel() {
     }
   }
 
-  return (
-    // 窄屏：贴左下会压住阅读页底部导航（上一/下一小节）与正文，
-    // 故抬高到导航之上并留出底部手势条；≥lg 保持原左下角悬浮位。
-    //
-    // data-reader-hide：阅读页进入全屏时会被 .reader-mode CSS 规则隐藏，
-    // 比用 React 状态联动更不易漏（在 readerMode=true 时它本来就不该出现）。
+  const panel = open && (
     <div data-reader-hide className="safe-bottom fixed bottom-20 left-3 z-40 flex flex-col items-start gap-2 lg:bottom-4 lg:left-4">
-      {open && (
         <div className="flex h-[min(520px,60vh)] w-[min(400px,calc(100vw-1.5rem))] flex-col overflow-hidden rounded-lg border bg-card shadow-2xl">
           {/* 标题栏 + 清空上下文 */}
           <div className="flex items-center gap-2 border-b px-3 py-2">
@@ -143,14 +137,36 @@ export function AskAiPanel() {
             </Button>
           </div>
         </div>
-      )}
+      </div>
+  )
 
-      {/* 左下角按钮 */}
-      {/* 悬浮按钮：窄屏 ≥44px 触达 + 文字加大；≥lg 回到紧凑 sm 尺寸 */}
-      <Button variant="outline" size="sm" className="h-11 gap-1.5 shadow-md sm:h-8" onClick={toggle}>
+  const trigger = (
+      <Button
+        data-reader-hide
+        variant="outline"
+        size="sm"
+        aria-label={t("core.learn.askAi")}
+        title={t("core.learn.askAi")}
+        className={cn(
+        "h-11 gap-1.5 shadow-md sm:h-8",
+        inline && "w-11 shrink-0 px-0 sm:w-auto sm:px-3",
+        )}
+        onClick={toggle}
+      >
         <Sparkles className="size-4 text-primary" />
-        {t("core.learn.askAi")}
+        <span className={cn(inline && "hidden sm:inline")}>{t("core.learn.askAi")}</span>
       </Button>
-    </div>
+  )
+
+  return (
+    // 全屏阅读时由 data-reader-hide 统一隐藏面板与触发按钮。
+    <>
+      {panel}
+      {inline ? trigger : (
+        <div data-reader-hide className="safe-bottom fixed bottom-20 left-3 z-40 lg:bottom-4 lg:left-4">
+          {trigger}
+        </div>
+      )}
+    </>
   )
 }

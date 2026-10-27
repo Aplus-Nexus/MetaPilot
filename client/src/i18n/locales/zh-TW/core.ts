@@ -238,6 +238,7 @@ export const coreZhTW: Record<string, string> = {
   "core.edit.deleteFolderTitle": "刪除資料夾",
   "core.edit.deleteFolderDesc": "刪除該資料夾？其下所有子資料夾與文件將一併刪除，無法復原。",
   "core.edit.createFailed": "建立失敗",
+  "core.edit.saveFailed": "儲存失敗",
   "core.edit.renameFailed": "重新命名失敗",
   "core.edit.deleteFailed": "刪除失敗",
   "core.edit.moveFailed": "移動失敗",

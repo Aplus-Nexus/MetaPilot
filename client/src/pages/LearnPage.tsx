@@ -630,7 +630,8 @@ export default function LearnPage() {
               不会让文字贴到屏幕边缘。 */}
           <article
             className={cn(
-              "mx-auto space-y-5 px-3 py-4 sm:space-y-6 sm:px-6 sm:py-6",
+              // 为左下角「问 AI」悬浮按钮预留底部滚动空间，避免最后一段正文被按钮遮住。
+              "mx-auto space-y-5 px-3 pt-4 pb-20 sm:space-y-6 sm:px-6 sm:py-6",
               readerMode ? "max-w-5xl" : "max-w-3xl",
             )}
           >
@@ -705,11 +706,15 @@ export default function LearnPage() {
             <Button variant="ghost" size="sm" className="hidden h-11 sm:inline-flex sm:h-8" onClick={toggleDone}>
               {isCompleted ? t("core.learn.unmarkComplete") : t("core.learn.markCurrentComplete")}
             </Button>
-          ) : (
-            <span className="shrink-0 text-xs text-muted-foreground">
-              {currentIndex + 1} / {flat.length}
-            </span>
-          )}
+          ) : null}
+          <div className="flex min-w-0 shrink-0 items-center gap-1">
+            {!canTrack && (
+              <span className="shrink-0 text-xs text-muted-foreground">
+                {currentIndex + 1} / {flat.length}
+              </span>
+            )}
+            <AskAiPanel inline />
+          </div>
           <Button
             size="sm"
             disabled={!next}
@@ -738,8 +743,6 @@ export default function LearnPage() {
         </Button>
       )}
 
-      {/* 左下角「问 AI」：弹出式问答面板（全局状态） */}
-      <AskAiPanel />
     </div>
   )
 }

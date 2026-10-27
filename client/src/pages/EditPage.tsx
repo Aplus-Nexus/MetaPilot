@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useState } from "react"
-import { useNavigate, useParams, Link, useBlocker } from "react-router-dom"
+import { useCallback, useEffect, useRef, useState } from "react"
+import { useNavigate, useParams, Link } from "react-router-dom"
 import {
   BookOpen,
   ChevronDown,
@@ -17,7 +17,7 @@ import {
 import { toast } from "@/lib/toast"
 
 import { useT } from "@/i18n"
-import { api, type Document, type Folder, type FolderKindMeta } from "@/lib/api"
+import { api, type Document, type Folder, type FolderKindMeta, type Section } from "@/lib/api"
 import { cn } from "@/lib/utils"
 import { buildFolderTree, folderPath, type FolderNode } from "@/lib/tree"
 import { Button } from "@/components/ui/button"
@@ -44,6 +44,10 @@ type Selection =
   | { kind: "section"; id: string }
   | { kind: "block"; id: string }
 
+type PendingSave = {
+  patch: Record<string, unknown>
+  save: (patch: Record<string, unknown>) => Promise<unknown>
+}
 const BLOCK_TYPE_LABEL: Record<string, string> = Object.fromEntries(
   BLOCK_TYPES.map((b) => [b.value, b.label]),
 )
@@ -61,6 +65,43 @@ export default function EditPage() {
   const [kindMeta, setKindMeta] = useState<Record<string, FolderKindMeta>>({})
   // 加载错误：后端不可达/404 时给出可重试的失败页，而非永久「加载中…」
   const [loadError, setLoadError] = useState<string | null>(null)
+  // 文本输入按每次按键保存会产生并发请求，后返回的旧请求可能覆盖新内容。
+  // 按字段合并、串行并延迟写入，保证快速输入最终只提交最新值。
+  const pendingSavesRef = useRef<Map<string, PendingSave>>(new Map())
+  const saveTimersRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map())
+  const saveChainsRef = useRef<Map<string, Promise<unknown>>>(new Map())
+
+  function queueSave(
+    key: string,
+    patch: Record<string, unknown>,
+    save: (patch: Record<string, unknown>) => Promise<unknown>,
+  ) {
+    const previous = pendingSavesRef.current.get(key)
+    pendingSavesRef.current.set(key, {
+      patch: { ...(previous?.patch ?? {}), ...patch },
+      save,
+    })
+    const previousTimer = saveTimersRef.current.get(key)
+    if (previousTimer) clearTimeout(previousTimer)
+    const timer = setTimeout(() => {
+      saveTimersRef.current.delete(key)
+      const job = pendingSavesRef.current.get(key)
+      pendingSavesRef.current.delete(key)
+      if (!job) return
+      const previous = saveChainsRef.current.get(key) ?? Promise.resolve()
+      const next = previous
+        .catch(() => {})
+        .then(() => job.save(job.patch))
+        .catch((e) => {
+          toast.error(e instanceof Error ? e.message : t("core.edit.saveFailed"))
+        })
+      saveChainsRef.current.set(key, next)
+      void next.then(() => {
+        if (saveChainsRef.current.get(key) === next) saveChainsRef.current.delete(key)
+      })
+    }, 350)
+    saveTimersRef.current.set(key, timer)
+  }
 
   const load = useCallback(async () => {
     if (!cid) return
@@ -73,38 +114,8 @@ export default function EditPage() {
     }
   }, [cid])
 
-  // ---- 离开前确认：避免误触侧边栏/切库时无声离开编辑页 ----
-  // 改动是即时保存的（每次编辑都调了 API），但用户并不知道「已经存了」。
-  // 此前 dirty 仅渲染成一个 Badge，路由跳转/切库/关闭窗口全都直接放行，
-  // 加上浏览器返回键，误触后没有任何提示。
-  // useBlocker 返回 boolean（仅在 dirty 且跨路径时阻塞）
-  const blocker = useBlocker(
-    useCallback(
-      ({ currentLocation, nextLocation }) =>
-        dirty && currentLocation.pathname !== nextLocation.pathname,
-      [dirty],
-    ),
-  )
-
-  // 拦截生效 → 弹确认；确认后 proceed 放行
-  useEffect(() => {
-    if (blocker.state !== "blocked" || !dirty) return
-    void confirm({
-      title: t("core.edit.leaveTitle"),
-      description: t("core.edit.leaveDesc"),
-      confirmText: t("core.edit.leaveConfirm"),
-      cancelText: t("common.cancel"),
-    }).then((ok) => {
-      if (ok) {
-        setDirty(false)
-        blocker.proceed?.()
-      } else {
-        blocker.reset?.()
-      }
-    })
-    // 仅在状态首次进入 blocked 时触发一次
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [blocker.state])
+  // BrowserRouter 下使用浏览器级 beforeunload 保护刷新/关闭；应用内编辑采用
+  // 防抖持久化，避免依赖 data-router 专用的离开拦截 API。
 
   useEffect(() => {
     load()
@@ -128,53 +139,69 @@ export default function EditPage() {
 
   async function saveCollection(patch: Partial<Folder>) {
     if (!col) return
-    await api.updateFolder(col.id, patch)
     setCol((c) => (c ? { ...c, ...patch } : c))
     setDirty(true)
+    queueSave(
+      `folder:${col.id}`,
+      patch as Record<string, unknown>,
+      (next) => api.updateFolder(col.id, next as Partial<Folder>),
+    )
   }
 
   async function addDocument() {
     if (!col) return
-    const doc = await api.createDocument(col.id, { name: t("core.edit.newDocName"), docType: "study" })
-    setCol((c) => (c ? { ...c, documents: [...c.documents, doc] } : c))
-    setSel({ kind: "doc", id: doc.id })
-    setDirty(true)
+    try {
+      const doc = await api.createDocument(col.id, { name: t("core.edit.newDocName"), docType: "study" })
+      setCol((c) => (c ? { ...c, documents: [...c.documents, doc] } : c))
+      setSel({ kind: "doc", id: doc.id })
+      setDirty(true)
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : t("core.edit.createFailed"))
+    }
   }
 
   async function addSection(docId: string) {
     if (!col) return
-    const sec = await api.createSection(docId, { name: t("core.edit.newSectionName") })
-    setCol((c) =>
-      c
-        ? {
-            ...c,
-            documents: c.documents.map((d) =>
-              d.id === docId ? { ...d, sections: [...d.sections, sec] } : d,
-            ),
-          }
-        : c,
-    )
-    setSel({ kind: "section", id: sec.id })
-    setDirty(true)
+    try {
+      const sec = await api.createSection(docId, { name: t("core.edit.newSectionName") })
+      setCol((c) =>
+        c
+          ? {
+              ...c,
+              documents: c.documents.map((d) =>
+                d.id === docId ? { ...d, sections: [...d.sections, sec] } : d,
+              ),
+            }
+          : c,
+      )
+      setSel({ kind: "section", id: sec.id })
+      setDirty(true)
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : t("core.edit.createFailed"))
+    }
   }
 
   async function addBlock(sectionId: string) {
-    const block = await api.addBlock(sectionId, { type: newBlockType } as Record<string, unknown>)
-    setCol((c) =>
-      c
-        ? {
-            ...c,
-            documents: c.documents.map((d) => ({
-              ...d,
-              sections: d.sections.map((s) =>
-                s.id === sectionId ? { ...s, blocks: [...s.blocks, block] } : s,
-              ),
-            })),
-          }
-        : c,
-    )
-    setSel({ kind: "block", id: block.id })
-    setDirty(true)
+    try {
+      const block = await api.addBlock(sectionId, { type: newBlockType } as Record<string, unknown>)
+      setCol((c) =>
+        c
+          ? {
+              ...c,
+              documents: c.documents.map((d) => ({
+                ...d,
+                sections: d.sections.map((s) =>
+                  s.id === sectionId ? { ...s, blocks: [...s.blocks, block] } : s,
+                ),
+              })),
+            }
+          : c,
+      )
+      setSel({ kind: "block", id: block.id })
+      setDirty(true)
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : t("core.edit.createFailed"))
+    }
   }
 
   async function removeDoc(docId: string) {
@@ -185,10 +212,14 @@ export default function EditPage() {
       destructive: true,
     })
     if (!ok) return
-    await api.deleteDocument(docId)
-    setCol((c) => (c ? { ...c, documents: c.documents.filter((d) => d.id !== docId) } : c))
-    setSel({ kind: "folder" })
-    setDirty(true)
+    try {
+      await api.deleteDocument(docId)
+      setCol((c) => (c ? { ...c, documents: c.documents.filter((d) => d.id !== docId) } : c))
+      setSel({ kind: "folder" })
+      setDirty(true)
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : t("core.edit.deleteFailed"))
+    }
   }
 
   async function removeSection(sectionId: string) {
@@ -199,20 +230,24 @@ export default function EditPage() {
       destructive: true,
     })
     if (!ok) return
-    await api.deleteSection(sectionId)
-    setCol((c) =>
-      c
-        ? {
-            ...c,
-            documents: c.documents.map((d) => ({
-              ...d,
-              sections: d.sections.filter((s) => s.id !== sectionId),
-            })),
-          }
-        : c,
-    )
-    setSel({ kind: "folder" })
-    setDirty(true)
+    try {
+      await api.deleteSection(sectionId)
+      setCol((c) =>
+        c
+          ? {
+              ...c,
+              documents: c.documents.map((d) => ({
+                ...d,
+                sections: d.sections.filter((s) => s.id !== sectionId),
+              })),
+            }
+          : c,
+      )
+      setSel({ kind: "folder" })
+      setDirty(true)
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : t("core.edit.deleteFailed"))
+    }
   }
 
   async function removeBlock(blockId: string) {
@@ -223,23 +258,27 @@ export default function EditPage() {
       destructive: true,
     })
     if (!ok) return
-    await api.deleteBlock(blockId)
-    setCol((c) =>
-      c
-        ? {
-            ...c,
-            documents: c.documents.map((d) => ({
-              ...d,
-              sections: d.sections.map((s) => ({
-                ...s,
-                blocks: s.blocks.filter((b) => b.id !== blockId),
+    try {
+      await api.deleteBlock(blockId)
+      setCol((c) =>
+        c
+          ? {
+              ...c,
+              documents: c.documents.map((d) => ({
+                ...d,
+                sections: d.sections.map((s) => ({
+                  ...s,
+                  blocks: s.blocks.filter((b) => b.id !== blockId),
+                })),
               })),
-            })),
-          }
-        : c,
-    )
-    setSel({ kind: "folder" })
-    setDirty(true)
+            }
+          : c,
+      )
+      setSel({ kind: "folder" })
+      setDirty(true)
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : t("core.edit.deleteFailed"))
+    }
   }
 
   function findSection(sectionId: string) {
@@ -387,16 +426,19 @@ export default function EditPage() {
             <Input
               value={doc.name}
               onChange={async (e) => {
-                await api.updateDocument(doc.id, { name: e.target.value, docType: doc.docType })
+                const name = e.target.value
                 setCol((c) =>
                   c
-                    ? {
-                        ...c,
-                        documents: c.documents.map((d) => (d.id === doc.id ? { ...d, name: e.target.value } : d)),
-                      }
+                    ? { ...c, documents: c.documents.map((d) => (d.id === doc.id ? { ...d, name } : d)) }
                     : c,
                 )
                 setDirty(true)
+                queueSave(`doc:${doc.id}`, { name }, (next) =>
+                  api.updateDocument(doc.id, {
+                    name: typeof next.name === "string" ? next.name : name,
+                    docType: typeof next.docType === "string" ? next.docType : doc.docType,
+                  }),
+                )
               }}
             />
           </div>
@@ -405,16 +447,18 @@ export default function EditPage() {
             <Select
               value={doc.docType}
               onValueChange={async (v) => {
-                await api.updateDocument(doc.id, { name: doc.name, docType: v })
                 setCol((c) =>
                   c
-                    ? {
-                        ...c,
-                        documents: c.documents.map((d) => (d.id === doc.id ? { ...d, docType: v } : d)),
-                      }
+                    ? { ...c, documents: c.documents.map((d) => (d.id === doc.id ? { ...d, docType: v } : d)) }
                     : c,
                 )
                 setDirty(true)
+                queueSave(`doc:${doc.id}`, { docType: v }, (next) =>
+                  api.updateDocument(doc.id, {
+                    name: typeof next.name === "string" ? next.name : doc.name,
+                    docType: typeof next.docType === "string" ? next.docType : v,
+                  }),
+                )
               }}
             >
               <SelectTrigger className="w-full">
@@ -463,19 +507,22 @@ export default function EditPage() {
             <Input
               value={found.section.name}
               onChange={async (e) => {
-                await api.updateSection(found.section.id, { name: e.target.value })
+                const name = e.target.value
                 setCol((c) =>
                   c
                     ? {
                         ...c,
                         documents: c.documents.map((d) => ({
                           ...d,
-                          sections: d.sections.map((s) => (s.id === found.section.id ? { ...s, name: e.target.value } : s)),
+                          sections: d.sections.map((s) => (s.id === found.section.id ? { ...s, name } : s)),
                         })),
                       }
                     : c,
                 )
                 setDirty(true)
+                queueSave(`section:${found.section.id}`, { name }, (next) =>
+                  api.updateSection(found.section.id, next as Partial<Section>),
+                )
               }}
             />
           </div>
@@ -484,9 +531,21 @@ export default function EditPage() {
             <Select
               value={found.section.refDocId ?? ""}
               onValueChange={async (v) => {
-                await api.updateSection(found.section.id, { name: found.section.name, refDocId: v })
-                await load()
+                setCol((c) =>
+                  c
+                    ? {
+                        ...c,
+                        documents: c.documents.map((d) => ({
+                          ...d,
+                          sections: d.sections.map((s) => (s.id === found.section.id ? { ...s, refDocId: v } : s)),
+                        })),
+                      }
+                    : c,
+                )
                 setDirty(true)
+                queueSave(`section:${found.section.id}`, { refDocId: v }, (next) =>
+                  api.updateSection(found.section.id, next as Partial<Section>),
+                )
               }}
             >
               <SelectTrigger className="w-full">
@@ -547,10 +606,14 @@ export default function EditPage() {
             block={found.block}
             onCancel={() => setSel({ kind: "section", id: found.section.id })}
             onSave={async (data) => {
-              await api.updateBlock(found.block.id, data)
-              await load()
-              toast.success(t("core.edit.blockSaved"))
-              setDirty(true)
+              try {
+                await api.updateBlock(found.block.id, data)
+                await load()
+                toast.success(t("core.edit.blockSaved"))
+                setDirty(true)
+              } catch (e) {
+                toast.error(e instanceof Error ? e.message : t("core.edit.saveFailed"))
+              }
             }}
           />
         </div>

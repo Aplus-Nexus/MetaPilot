@@ -15,6 +15,7 @@ import { ensurePluginsLoaded, usePluginsStore } from "@/stores/plugins"
 import type { PluginInfo, TutorialItem } from "@/lib/api"
 import { Card, CardContent } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
 import { MarkdownBlock } from "@/components/learn/blocks/MarkdownBlock"
 import { Skeleton } from "@/components/ui/skeleton"
 import { cn } from "@/lib/utils"
@@ -41,6 +42,8 @@ export default function TutorialsPage() {
   const t = useT()
   const plugins = usePluginsStore((s) => s.plugins)
   const loaded = usePluginsStore((s) => s.loaded)
+  const loadError = usePluginsStore((s) => s.error)
+  const refresh = usePluginsStore((s) => s.refresh)
   // 展开的教程（DOM id 集合），首个核心教程默认展开
   const [expanded, setExpanded] = useState<Set<string>>(new Set())
   const [highlight, setHighlight] = useState<string | null>(null)
@@ -183,7 +186,14 @@ export default function TutorialsPage() {
         <p className="mt-1 text-sm text-muted-foreground">{t("tutorial.subtitle")}</p>
       </div>
 
-      {!loaded && entries.length === 0 ? (
+      {!loaded && loadError ? (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-destructive/40 bg-destructive/5 px-3 py-3">
+          <p className="min-w-0 text-sm text-destructive">{t("common.loadFailed")}：{loadError}</p>
+          <Button variant="outline" size="sm" onClick={() => void refresh()}>
+            {t("common.retry")}
+          </Button>
+        </div>
+      ) : !loaded && entries.length === 0 ? (
         <div className="space-y-2">
           <Skeleton className="h-10 w-full" />
           <Skeleton className="h-10 w-full" />

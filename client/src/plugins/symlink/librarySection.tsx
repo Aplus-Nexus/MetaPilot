@@ -66,16 +66,24 @@ export function SymlinkLibrarySection() {
       confirmText: t("core.library.unmount"),
     })
     if (!ok) return
-    await symlinkRemoveMount(id)
-    toast.success(t("core.library.unmounted"))
-    loadMounts()
+    try {
+      await symlinkRemoveMount(id)
+      toast.success(t("core.library.unmounted"))
+      await loadMounts()
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : t("symlink.deleteFailed"))
+    }
   }
 
   /** 置顶 / 取消置顶（可多个，与库一致） */
   async function togglePin(m: SymlinkMount) {
-    await symlinkPinMount(m.id, !m.pinned)
-    toast.success(t(m.pinned ? "core.library.unpinnedLib" : "core.library.pinnedLib"))
-    loadMounts()
+    try {
+      await symlinkPinMount(m.id, !m.pinned)
+      toast.success(t(m.pinned ? "core.library.unpinnedLib" : "core.library.pinnedLib"))
+      await loadMounts()
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : t("common.failed"))
+    }
   }
 
   /** 设为默认保存目标（全局唯一，与库统一） */
@@ -108,9 +116,13 @@ export function SymlinkLibrarySection() {
       initialValue: m.name,
     })
     if (name == null || !name.trim() || name.trim() === m.name) return
-    await symlinkRenameMount(m.id, name.trim())
-    toast.success(t("core.library.renamedLib"))
-    loadMounts()
+    try {
+      await symlinkRenameMount(m.id, name.trim())
+      toast.success(t("core.library.renamedLib"))
+      await loadMounts()
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : t("core.edit.renameFailed"))
+    }
   }
 
   /** 在用户本机系统文件管理器中显示挂载根目录 */

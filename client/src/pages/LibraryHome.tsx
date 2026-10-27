@@ -54,6 +54,7 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { Badge } from "@/components/ui/badge"
 import { Skeleton } from "@/components/ui/skeleton"
+import { PageError } from "@/components/layout/AsyncState"
 import { ImportDialog } from "@/components/library/ImportDialog"
 import { LibraryManagerView } from "@/components/library/LibraryManagerView"
 import { StartTab } from "@/components/library/StartTab"
@@ -97,6 +98,8 @@ export default function LibraryHome() {
   const dynamic = usePluginRuntimeFrontends()
   const [libraries, setLibraries] = useState<LibraryMeta[]>([])
   const [loading, setLoading] = useState(true)
+  // 后端故障不能伪装成“暂无库”，否则用户无法判断是空数据还是连接失败。
+  const [loadError, setLoadError] = useState<string | null>(null)
   const [kindMeta, setKindMeta] = useState<Record<string, FolderKindMeta>>({})
   const [search, setSearch] = useState("")
   // 深链接参数：/?mount=<id> 直接进入某个软链接挂载；/?folder=<id> 直接进入某个库内文件夹
@@ -120,15 +123,20 @@ export default function LibraryHome() {
   const [mounts, setMounts] = useState<SymlinkMount[]>([])
 
   const refresh = useCallback(async () => {
-    const list = await api.listLibraries()
-    setLibraries(list)
-    const { currentLibraryId: cur } = useAppStore.getState()
-    if (!cur) setCurrentLibraryId(list[0]?.id ?? null)
-    // 软链接挂载列表（右侧浏览当前挂载用）
     try {
-      setMounts(await symlinkMounts())
-    } catch {
-      setMounts([])
+      const list = await api.listLibraries()
+      setLibraries(list)
+      setLoadError(null)
+      const { currentLibraryId: cur } = useAppStore.getState()
+      if (!cur) setCurrentLibraryId(list[0]?.id ?? null)
+      // 软链接挂载列表（右侧浏览当前挂载用）
+      try {
+        setMounts(await symlinkMounts())
+      } catch {
+        setMounts([])
+      }
+    } catch (e) {
+      setLoadError(e instanceof Error ? e.message : String(e))
     }
   }, [setCurrentLibraryId])
 
@@ -137,6 +145,11 @@ export default function LibraryHome() {
     // 集合类型元数据（核心 + 插件声明），渲染图标/名称/打开路由，不写死 kind 映射
     api.listFolderKinds().then(setKindMeta).catch(() => {})
   }, [refresh])
+
+  function retryLoad() {
+    setLoading(true)
+    void refresh().finally(() => setLoading(false))
+  }
 
   // 深链接：/?mount=<id> 直接进入某个软链接挂载（AI 洞察规划结果、来源徽章等跳本机目录）。
   // 软链接已并入本页面浏览（不再有独立 /files 页），故用查询参数承载目标挂载。
@@ -265,20 +278,28 @@ export default function LibraryHome() {
       destructive: true,
     })
     if (!ok) return
-    await api.deleteLibrary(id)
-    toast.success(t("core.library.deletedLib"))
-    refresh()
+    try {
+      await api.deleteLibrary(id)
+      toast.success(t("core.library.deletedLib"))
+      await refresh()
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : t("common.failed"))
+    }
   }
 
   /** 置顶 / 取消置顶（可多个） */
   async function togglePin(lib: LibraryMeta) {
-    await api.updateLibrary(lib.id, {
-      name: lib.name,
-      description: lib.description,
-      pinned: !lib.pinned,
-    })
-    toast.success(t(lib.pinned ? "core.library.unpinnedLib" : "core.library.pinnedLib"))
-    refresh()
+    try {
+      await api.updateLibrary(lib.id, {
+        name: lib.name,
+        description: lib.description,
+        pinned: !lib.pinned,
+      })
+      toast.success(t(lib.pinned ? "core.library.unpinnedLib" : "core.library.pinnedLib"))
+      await refresh()
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : t("common.failed"))
+    }
   }
 
   /** 设为默认库（唯一）：AI 洞察等插件的默认保存目标 */
@@ -311,9 +332,13 @@ export default function LibraryHome() {
       initialValue: lib.name,
     })
     if (name == null || !name.trim() || name.trim() === lib.name) return
-    await api.updateLibrary(lib.id, { name: name.trim() })
-    toast.success(t("core.library.renamedLib"))
-    refresh()
+    try {
+      await api.updateLibrary(lib.id, { name: name.trim() })
+      toast.success(t("core.library.renamedLib"))
+      await refresh()
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : t("common.failed"))
+    }
   }
 
   /** 在用户本机系统文件管理器中显示 vault 目录（当前库的数据目录） */
@@ -335,9 +360,13 @@ export default function LibraryHome() {
     })
     if (name == null) return
     if (!name.trim()) return
-    await api.createFolder(currentLibraryId, { name: name.trim(), kind: "folder" })
-    toast.success(t("core.library.createdFolder"))
-    await refresh()
+    try {
+      await api.createFolder(currentLibraryId, { name: name.trim(), kind: "folder" })
+      toast.success(t("core.library.createdFolder"))
+      await refresh()
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : t("common.failed"))
+    }
   }
 
   /** 在当前库中新建空白文档（kind=note，官方核心），创建后跳转文档编辑页。 */
@@ -350,16 +379,20 @@ export default function LibraryHome() {
     })
     if (name == null) return
     if (!name.trim()) return
-    const col = await api.createFolder(currentLibraryId, {
-      name: name.trim(),
-      kind: "note",
-      description: "",
-      author: "",
-      version: "1.0.0",
-    })
-    toast.success(t("core.library.createdDoc"))
-    await refresh()
-    navigate(`/edit/${col.id}`)
+    try {
+      const col = await api.createFolder(currentLibraryId, {
+        name: name.trim(),
+        kind: "note",
+        description: "",
+        author: "",
+        version: "1.0.0",
+      })
+      toast.success(t("core.library.createdDoc"))
+      await refresh()
+      navigate(`/edit/${col.id}`)
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : t("common.failed"))
+    }
   }
 
   /** 在当前库中新建空白图表（kind=canvas），创建后跳转画布。 */
@@ -372,16 +405,20 @@ export default function LibraryHome() {
     })
     if (name == null) return
     if (!name.trim()) return
-    const col = await api.createFolder(currentLibraryId, {
-      name: name.trim(),
-      kind: "canvas",
-      description: "",
-      author: "",
-      version: "1.0.0",
-    })
-    toast.success(t("core.library.createdCanvas"))
-    await refresh()
-    navigate(`/canvas/${col.id}`)
+    try {
+      const col = await api.createFolder(currentLibraryId, {
+        name: name.trim(),
+        kind: "canvas",
+        description: "",
+        author: "",
+        version: "1.0.0",
+      })
+      toast.success(t("core.library.createdCanvas"))
+      await refresh()
+      navigate(`/canvas/${col.id}`)
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : t("common.failed"))
+    }
   }
 
   const current = libraries.find((l) => l.id === currentLibraryId)
@@ -393,6 +430,10 @@ export default function LibraryHome() {
 
   // 批量选择模式下已选对象（供删除/移动到/创建副本）
   const selectedItems = current ? current.folders.filter((c) => selected.has(c.id)).map(colToItem) : []
+
+  if (loadError && !loading) {
+    return <PageError message={loadError} onRetry={retryLoad} />
+  }
 
 
   return (
@@ -975,12 +1016,16 @@ function NewLibraryDialog({ onCreated }: { onCreated: () => void }) {
 
   async function create() {
     if (!name.trim()) return
-    await api.createLibrary(name.trim(), description.trim())
-    toast.success(t("core.library.createdLib"))
-    setName("")
-    setDescription("")
-    setOpen(false)
-    onCreated()
+    try {
+      await api.createLibrary(name.trim(), description.trim())
+      toast.success(t("core.library.createdLib"))
+      setName("")
+      setDescription("")
+      setOpen(false)
+      onCreated()
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : t("core.edit.createFailed"))
+    }
   }
 
   return (

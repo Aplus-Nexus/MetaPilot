@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useNavigate } from "react-router-dom"
 import * as Lucide from "lucide-react"
 import { BookOpen, CheckSquare, ChevronRight, Copy, FileText, FolderInput, FolderPlus, FolderTree, Trash2, Workflow, X } from "lucide-react"
@@ -9,6 +9,7 @@ import { api, type Document, type Folder, type FolderItem, type FolderKindMeta, 
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
+import { PageError, PageNotFound } from "@/components/layout/AsyncState"
 import { cn } from "@/lib/utils"
 import { useDialogs } from "@/components/ui/dialog-provider"
 import { FileManagerView, FolderBadge, type ContentEntry } from "@/components/library/views"
@@ -44,6 +45,8 @@ export function LibraryManagerView({ libraryId, initialPathId }: { libraryId: st
   const navigate = useNavigate()
   const { prompt } = useDialogs()
   const [lib, setLib] = useState<Library | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState<string | null>(null)
   const [kindMeta, setKindMeta] = useState<Record<string, FolderKindMeta>>({})
   // 当前文件夹链（path[0] = 顶层文件夹；空 = 库根）
   const [path, setPath] = useState<Folder[]>([])
@@ -55,21 +58,30 @@ export function LibraryManagerView({ libraryId, initialPathId }: { libraryId: st
   // 右键菜单
   const [ctxMenu, setCtxMenu] = useState<{ x: number; y: number; item: OpItem } | null>(null)
 
+  const load = useCallback(async () => {
+    setLoading(true)
+    setLoadError(null)
+    try {
+      setLib(await api.getLibrary(libraryId))
+    } catch (e) {
+      setLib(null)
+      setLoadError(e instanceof Error ? e.message : String(e))
+    } finally {
+      setLoading(false)
+    }
+  }, [libraryId])
+
   const ops = useBulkOps({
     onDone: () => {
-      load()
+      void load()
     },
   })
 
-  const load = () => {
-    api.getLibrary(libraryId).then(setLib).catch(() => setLib(null))
-  }
-
   useEffect(() => {
     setPath([])
-    load()
+    void load()
     api.listFolderKinds().then(setKindMeta).catch(() => {})
-  }, [libraryId])
+  }, [libraryId, load])
 
   // 深链接到指定顶层集合：从库首页点文件夹时直接展开到该目录，
   // 避免视图停在库根、用户必须再点一次同名卡片。
@@ -115,15 +127,19 @@ export function LibraryManagerView({ libraryId, initialPathId }: { libraryId: st
       confirmText: t("common.create"),
     })
     if (!name?.trim()) return
-    if (path.length === 0) {
-      await api.createFolder(libraryId, { name: name.trim(), kind: "folder" })
-    } else {
-      await api.createSubFolder(path[0].id, {
-        name: name.trim(),
-        parentId: path.length > 1 ? path[path.length - 1].id : "",
-      })
+    try {
+      if (path.length === 0) {
+        await api.createFolder(libraryId, { name: name.trim(), kind: "folder" })
+      } else {
+        await api.createSubFolder(path[0].id, {
+          name: name.trim(),
+          parentId: path.length > 1 ? path[path.length - 1].id : "",
+        })
+      }
+      void load()
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : t("common.failed"))
     }
-    load()
   }
 
   /** 新建文档：库根建 kind=note 顶层；文件夹内建文档到当前文件夹 */
@@ -135,17 +151,21 @@ export function LibraryManagerView({ libraryId, initialPathId }: { libraryId: st
       confirmText: t("common.create"),
     })
     if (!name?.trim()) return
-    if (path.length === 0) {
-      await api.createFolder(libraryId, { name: name.trim(), kind: "note" })
-    } else {
-      await api.createDocument(path[0].id, {
-        name: name.trim(),
-        docType: "study",
-        folderId: path.length > 1 ? path[path.length - 1].id : "",
-      })
+    try {
+      if (path.length === 0) {
+        await api.createFolder(libraryId, { name: name.trim(), kind: "note" })
+      } else {
+        await api.createDocument(path[0].id, {
+          name: name.trim(),
+          docType: "study",
+          folderId: path.length > 1 ? path[path.length - 1].id : "",
+        })
+      }
+      void load()
+      toast.success(t("core.library.createdDoc"))
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : t("common.failed"))
     }
-    load()
-    toast.success(t("core.library.createdDoc"))
   }
 
   /** 新建图表（kind=canvas 顶层，仅库根可用） */
@@ -157,12 +177,20 @@ export function LibraryManagerView({ libraryId, initialPathId }: { libraryId: st
       confirmText: t("common.create"),
     })
     if (!name?.trim()) return
-    await api.createFolder(libraryId, { name: name.trim(), kind: "canvas" })
-    load()
-    toast.success(t("core.library.createdCanvas"))
+    try {
+      await api.createFolder(libraryId, { name: name.trim(), kind: "canvas" })
+      void load()
+      toast.success(t("core.library.createdCanvas"))
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : t("common.failed"))
+    }
   }
 
-  if (!lib || !current) {
+  if (loadError && !loading) {
+    return <PageError message={loadError} onRetry={() => void load()} />
+  }
+
+  if (loading) {
     return (
       <div className="space-y-2 rounded-lg border p-6">
         <Skeleton className="h-6 w-48" />
@@ -171,6 +199,8 @@ export function LibraryManagerView({ libraryId, initialPathId }: { libraryId: st
       </div>
     )
   }
+
+  if (!lib || !current) return <PageNotFound />
 
   const topMeta = current.top ? kindMeta[current.top.kind] : undefined
   const topHref = current.top ? kindHref(topMeta, current.top.id) : ""

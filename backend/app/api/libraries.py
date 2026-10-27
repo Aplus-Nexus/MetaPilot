@@ -167,6 +167,11 @@ class CanvasIn(BaseModel):
 def update_folder_canvas(fid: str, body: CanvasIn, request: Request):
     """保存图表画布（canvas 顶层文件夹的 nodes/edges）。"""
     try:
+        folder = _store(request).get_folder_any(fid)
+        # 画布数据只允许写入顶层 canvas 集合；否则一个误用的 API 请求
+        # 会把课程/笔记悄悄变成带 canvas 字段的混合对象，破坏后续编辑入口。
+        if folder.get("kind") != "canvas":
+            raise HTTPException(status_code=400, detail="该文件夹不是图表画布")
         return _store(request).update_folder(fid, {"canvas": {"nodes": body.nodes, "edges": body.edges}})
     except KeyError as e:
         _folder_not_found(e)

@@ -144,6 +144,8 @@ export const sysZhCN: Record<string, string> = {
   "sys.vault.placeholder": "新目录绝对路径（必须为空）",
   "sys.vault.migrate": "迁移",
   "sys.vault.migrating": "迁移中...",
+  "sys.vault.migrateConfirmTitle": "确认迁移数据目录？",
+  "sys.vault.migrateConfirmDesc": "将文档库、进度、统计和 AI 索引复制到「{path}」，确认后会删除当前目录中的源文件。",
   "sys.vault.migrated": "已迁移到 {path}，重启后端生效",
   "sys.vault.migrateFailed": "迁移失败",
 }

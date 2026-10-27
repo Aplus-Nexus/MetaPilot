@@ -275,6 +275,7 @@ export const coreEn: Record<string, string> = {
   "core.edit.deleteFolderDesc":
     "Delete this folder? All subfolders and documents inside will be deleted and cannot be recovered.",
   "core.edit.createFailed": "Failed to create",
+  "core.edit.saveFailed": "Failed to save",
   "core.edit.renameFailed": "Failed to rename",
   "core.edit.deleteFailed": "Failed to delete",
   "core.edit.moveFailed": "Failed to move",

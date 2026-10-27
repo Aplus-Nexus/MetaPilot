@@ -166,7 +166,7 @@ export default function AppLayout() {
             </SheetContent>
           </Sheet>
 
-          <Link to="/" className="flex min-w-0 items-center gap-2 font-semibold tracking-tight">
+          <Link to="/" className="flex min-h-11 min-w-0 items-center gap-2 font-semibold tracking-tight lg:min-h-0">
             <span className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground">
               <BookOpen className="size-4" />
             </span>

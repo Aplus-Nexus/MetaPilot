@@ -106,6 +106,12 @@ def test_put_config_updates_env_and_keeps_key_when_blank():
     assert gw.config.price_for("gpt-new")["output"] == 2
 
 
+def test_put_config_rejects_unknown_provider_instead_of_silently_ignoring():
+    r = client.put("/api/ai/config", json={"provider": "made-up-provider"})
+    assert r.status_code == 400
+    assert "provider" in r.json()["detail"]
+
+
 def test_usage_endpoint_reports_calls_tokens_cost():
     gw = app.state.ai_gateway
     gw.usage.add({"ts": "2026-08-10T10:00:00", "plugin": "ai_insight", "model": "gpt-x",

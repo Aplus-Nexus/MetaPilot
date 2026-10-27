@@ -144,6 +144,8 @@ export const sysEn: Record<string, string> = {
   "sys.vault.placeholder": "Absolute path to an empty directory",
   "sys.vault.migrate": "Migrate",
   "sys.vault.migrating": "Migrating...",
+  "sys.vault.migrateConfirmTitle": "Migrate the data directory?",
+  "sys.vault.migrateConfirmDesc": "The library, progress, stats, and AI indexes will be copied to “{path}”, then the current source files will be removed.",
   "sys.vault.migrated": "Migrated to {path}. Restart backend to apply",
   "sys.vault.migrateFailed": "Migration failed",
 }

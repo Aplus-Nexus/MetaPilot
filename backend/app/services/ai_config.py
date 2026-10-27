@@ -251,6 +251,14 @@ class AIConfig:
     def update(self, data: dict) -> dict:
         """按设置页提交更新配置并写回 .env；apiKey 留空 = 保持原值。"""
         p = data.get("provider")
+        if p is not None and p not in ALL_PROVIDERS:
+            raise ValueError(f"不支持的 AI provider: {p}")
+        ep = data.get("embeddingProvider")
+        if ep is not None and ep not in ("local_transformers", "openai", "ollama", "none"):
+            raise ValueError(f"不支持的 embedding provider: {ep}")
+        currency = data.get("currency")
+        if currency is not None and currency not in CURRENCIES:
+            raise ValueError(f"不支持的货币: {currency}")
         if p in ALL_PROVIDERS:
             self._set_env("AI_PROVIDER", p)
         if "baseUrl" in data:
@@ -260,14 +268,14 @@ class AIConfig:
             self._set_env("AI_API_KEY", key)
         if data.get("chatModel"):
             self._set_env("AI_CHAT_MODEL", str(data["chatModel"]).strip())
-        if data.get("embeddingProvider") in ("local_transformers", "openai", "ollama", "none"):
-            self._set_env("AI_EMBEDDING_PROVIDER", data["embeddingProvider"])
+        if ep in ("local_transformers", "openai", "ollama", "none"):
+            self._set_env("AI_EMBEDDING_PROVIDER", ep)
         if data.get("embeddingUrl") is not None:
             self._set_env("AI_EMBEDDING_URL", str(data["embeddingUrl"]).strip())
         if data.get("embeddingModel"):
             self._set_env("AI_EMBEDDING_MODEL", str(data["embeddingModel"]).strip())
-        if data.get("currency") in CURRENCIES:
-            self._set_env("AI_CURRENCY", data["currency"])
+        if currency in CURRENCIES:
+            self._set_env("AI_CURRENCY", currency)
         if "prices" in data and isinstance(data["prices"], dict):
             self._set_env("AI_MODEL_PRICES", json.dumps(data["prices"], ensure_ascii=False))
         if data.get("ollamaUrl") is not None:

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react"
+import { useCallback, useEffect, useMemo, useState } from "react"
 import { Link } from "react-router-dom"
 import {
   BookOpen,
@@ -153,6 +153,12 @@ function streakOf(daily: { date: string; seconds: number }[]): number {
   if (daily.length === 0) return 0
   const days = new Set(daily.filter((d) => d.seconds > 0).map((d) => d.date))
   const cursor = new Date()
+  // 今天还没有学习记录时，连续天数应从昨天开始计算；否则用户在当天
+  // 尚未打开课程时会看到 0，把昨天刚完成的连续记录误判为中断。
+  const todayKey = `${cursor.getFullYear()}-${String(cursor.getMonth() + 1).padStart(2, "0")}-${String(
+    cursor.getDate(),
+  ).padStart(2, "0")}`
+  if (!days.has(todayKey)) cursor.setDate(cursor.getDate() - 1)
   let n = 0
   for (;;) {
     const key = `${cursor.getFullYear()}-${String(cursor.getMonth() + 1).padStart(2, "0")}-${String(
@@ -162,8 +168,6 @@ function streakOf(daily: { date: string; seconds: number }[]): number {
       n++
       cursor.setDate(cursor.getDate() - 1)
     } else {
-      // 今天还没学不算断签：从昨天继续往前数
-      if (n === 0 && days.has(key)) break
       break
     }
   }
@@ -196,25 +200,29 @@ export function StartTab({
   const courseEnabled = usePluginEnabled("course")
   const [summary, setSummary] = useState<StatsSummary | null>(null)
   const [loading, setLoading] = useState(true)
+  const [summaryError, setSummaryError] = useState<string | null>(null)
 
-  useEffect(() => {
+  const loadSummary = useCallback(async () => {
     if (!courseEnabled) {
+      setSummaryError(null)
       setLoading(false)
       return
     }
-    let cancelled = false
-    void statsSummary("month")
-      .then((s) => {
-        if (!cancelled) setSummary(s)
-      })
-      .catch(() => {})
-      .finally(() => {
-        if (!cancelled) setLoading(false)
-      })
-    return () => {
-      cancelled = true
+    setLoading(true)
+    setSummaryError(null)
+    try {
+      setSummary(await statsSummary("month"))
+    } catch (e) {
+      setSummary(null)
+      setSummaryError(e instanceof Error ? e.message : t("common.loadFailed"))
+    } finally {
+      setLoading(false)
     }
-  }, [courseEnabled])
+  }, [courseEnabled, t])
+
+  useEffect(() => {
+    void loadSummary()
+  }, [loadSummary])
 
   // 全部库里的集合（用于「最近学习」与下方内容浏览）
   const allCollections = useMemo<CollectionRef[]>(
@@ -253,15 +261,16 @@ export function StartTab({
       return d && d.total > 0 && d.completed >= d.total
     }).length
     const doneSections = Object.values(done).reduce((n, d) => n + d.completed, 0)
+    const statsValue = (value: string) => (summaryError ? "—" : value)
     return [
-      { key: "core.start.metric.today", value: fmtDuration(todaySec), icon: Clock },
-      { key: "core.start.metric.month", value: fmtDuration(monthSec), icon: TrendingUp },
-      { key: "core.start.metric.streak", value: String(streakOf(summary?.daily ?? [])), icon: Flame },
+      { key: "core.start.metric.today", value: statsValue(fmtDuration(todaySec)), icon: Clock },
+      { key: "core.start.metric.month", value: statsValue(fmtDuration(monthSec)), icon: TrendingUp },
+      { key: "core.start.metric.streak", value: statsValue(String(streakOf(summary?.daily ?? []))), icon: Flame },
       { key: "core.start.metric.active", value: String(active), icon: Target },
       { key: "core.start.metric.finished", value: String(finished), icon: CheckCircle2 },
       { key: "core.start.metric.sections", value: String(doneSections), icon: BookOpen },
     ]
-  }, [summary, done, allCollections])
+  }, [summary, summaryError, done, allCollections])
 
   if (loading) return <PageLoading />
 
@@ -288,6 +297,14 @@ export function StartTab({
 
         {/* 学习指标：最窄屏纵向堆叠一行一格（数字/标签都短，堆叠可读性最好），
             随可用宽度逐级变成 2 / 3 / 6 列 */}
+        {summaryError && (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-destructive/40 bg-destructive/5 px-3 py-2.5 text-sm">
+            <p className="min-w-0 text-destructive">{t("common.loadFailed")}：{summaryError}</p>
+            <Button variant="outline" size="sm" onClick={() => void loadSummary()}>
+              {t("common.retry")}
+            </Button>
+          </div>
+        )}
         <div className="grid grid-cols-1 gap-3 min-[380px]:grid-cols-2 sm:grid-cols-3 lg:grid-cols-6">
           {metrics.map((m) => (
             <Card key={m.key} className="gap-0 py-3">

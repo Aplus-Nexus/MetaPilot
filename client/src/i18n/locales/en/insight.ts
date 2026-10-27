@@ -43,6 +43,7 @@ export const insightEn: Record<string, string> = {
   "insight.loadResourcesFailed": "Failed to load sources",
   "insight.startServiceToast": "Service starting (downloads the model on first run)",
   "insight.startFailed": "Start failed",
+  "insight.stopFailed": "Stop failed",
   "insight.serviceStopped": "Service stopped",
   "insight.indexDone": "Indexed {ok}/{total} sources",
   "insight.indexFailed": "Indexing failed",

@@ -66,6 +66,9 @@ def reveal_vault():
 @router.post("/vault/migrate")
 def migrate_vault(body: VaultIn):
     """迁移 vault：整体复制到新目录 → 校验数据一致 → 删除源文件 → 更新 .env（重启生效）。"""
+    # 路径最终会写入 .env；拒绝换行/空字节，避免配置注入或产生无法解析的 .env。
+    if any(ch in body.path for ch in ("\r", "\n", "\x00")):
+        raise HTTPException(status_code=400, detail="路径包含非法控制字符")
     current = DATA_DIR.resolve()
     target = Path(body.path).expanduser().resolve()
     if not target.exists() or not target.is_dir():
@@ -77,21 +80,28 @@ def migrate_vault(body: VaultIn):
     if any(target.iterdir()):
         raise HTTPException(status_code=400, detail="目标目录必须为空（迁移会整体复制数据）")
 
+    env_written = False
     try:
         shutil.copytree(current, target, dirs_exist_ok=True)
         # 校验关键数据一致
         for rel in ("index.json", "libraries"):
             if not (target / rel).exists():
                 raise RuntimeError(f"迁移校验失败：缺少 {rel}")
-        # 数据完整后删除源文件（先复制后删除，保证移动前后一致）
+        # 先写入新位置，再清理源目录。若写 .env 失败，源数据仍完整可用；
+        # 若清理失败，新目录已成为重启后的数据源，也不会丢失数据。
+        _env_set("DATA_DIR", str(target))
+        env_written = True
+        # 数据完整且配置已切换后删除源文件（先复制后删除，保证迁移前后一致）
         for child in current.iterdir():
             if child.is_dir():
                 shutil.rmtree(child, ignore_errors=True)
             else:
                 child.unlink(missing_ok=True)
-        _env_set("DATA_DIR", str(target))
     except Exception as e:
-        shutil.rmtree(target, ignore_errors=True)  # 清理失败副本，源数据保持不动
+        # 只有配置尚未切换时才清理副本；配置已写入时保留目标目录，
+        # 避免源清理阶段的异常导致 .env 指向一个不存在的目录。
+        if not env_written:
+            shutil.rmtree(target, ignore_errors=True)
         raise HTTPException(status_code=500, detail=f"迁移失败：{e}")
 
     return {"path": str(target), "migrated": True, "restartRequired": True}

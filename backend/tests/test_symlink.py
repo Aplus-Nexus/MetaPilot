@@ -58,11 +58,16 @@ def test_mount_crud():
     # 重命名
     r = client.put(f"/api/plugins/symlink/mounts/{m['id']}", json={"name": "改名"}).json()
     assert r["name"] == "改名"
+    assert client.put(f"/api/plugins/symlink/mounts/{m['id']}", json={"name": "   "}).status_code == 400
     # 卸载
     assert client.delete(f"/api/plugins/symlink/mounts/{m['id']}").status_code == 200
     assert client.get("/api/plugins/symlink/mounts").json() == []
     # 挂载不存在的路径
     r = client.post("/api/plugins/symlink/mounts", json={"name": "x", "root": str(_root_tmp / "nope")})
+    assert r.status_code == 400
+
+    # 名称去空格后不能为空，避免列表出现无名挂载
+    r = client.post("/api/plugins/symlink/mounts", json={"name": "   ", "root": root})
     assert r.status_code == 400
 
 

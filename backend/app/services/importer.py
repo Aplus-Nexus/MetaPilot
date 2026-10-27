@@ -12,6 +12,7 @@ from __future__ import annotations
 import io
 import json
 import re
+import shutil
 import zipfile
 from pathlib import Path
 from typing import Optional
@@ -91,16 +92,30 @@ class CourseImporter:
             lib = self.store.create_library(lib_name, (manifest.get("library") or {}).get("description", ""))
             created_library = True
 
-        # 若已有同 packageId 的课程则替换
-        existing = None
-        for col in lib.get("folders", lib.get("collections", [])):
-            if col.get("packageId") == package_id:
-                existing = col
-                break
-        if existing:
-            self.store.delete_folder(existing["id"])
+        # 若已有同 packageId 的课程则在新内容完整落盘后替换。
+        # 不能先删旧课程：新包在创建文档/小节时若遇到磁盘或数据异常，
+        # 旧版本应继续可用，避免一次失败更新造成课程丢失。
+        existing = [
+            col for col in lib.get("folders", lib.get("collections", []))
+            if col.get("packageId") == package_id
+        ]
 
         created = []
+
+        def rollback_created() -> None:
+            """清理本次导入的集合与资产，绝不触碰旧版本。"""
+            for item in created:
+                try:
+                    self.store.delete_folder(item["collectionId"])
+                except Exception:
+                    pass
+                shutil.rmtree(self.assets_dir / item["collectionId"], ignore_errors=True)
+            if not library_id and created_library:
+                try:
+                    self.store.delete_library(lib["id"])
+                except Exception:
+                    pass
+
         try:
             for col_data in manifest.get("folders", manifest.get("collections", [])):
                 col = self.store.create_folder(lib["id"], {
@@ -113,6 +128,9 @@ class CourseImporter:
                 })
                 col["packageId"] = package_id
                 self.store.update_folder(col["id"], {"packageId": package_id})
+                # 先登记已创建的顶层集合；后续文档/小节写入若失败，
+                # 回滚也必须能清理这个尚未完成的集合。
+                created.append({"collectionId": col["id"], "name": col["name"]})
                 for doc_data in col_data.get("documents", []):
                     doc = self.store.create_document(col["id"], {
                         "name": doc_data["name"],
@@ -122,20 +140,10 @@ class CourseImporter:
                         sec = self.store.create_section(doc["id"], {"name": sec_data["name"]})
                         for block_data in sec_data.get("blocks", []):
                             self.store.add_block(sec["id"], block_data)
-                created.append({"collectionId": col["id"], "name": col["name"]})
         except Exception:
             # 中途失败回滚：清理本次已建内容，避免半导入残留脏数据。
             # 库是本流程新建且无其它内容时一并删除，否则仅删本次集合。
-            for item in created:
-                try:
-                    self.store.delete_folder(item["collectionId"])
-                except Exception:
-                    pass
-            if not library_id and created_library:
-                try:
-                    self.store.delete_library(lib["id"])
-                except Exception:
-                    pass
+            rollback_created()
             raise
 
         # 资产落盘：按「各集合实际引用了哪些资产」分发到各自的 assets/<cid>/ 目录。
@@ -172,28 +180,38 @@ class CourseImporter:
             for f in refs:
                 owner.setdefault(f, idx)
 
-        for rel, content in asset_files.items():
-            norm = str(rel).replace("\\", "/").lstrip("./")
-            if declared:
-                # 规则 1：显式前缀最长匹配（支持多集合各自带目录前缀的包）
-                target_idx = 0
-                best = -1
-                for i, prefix in enumerate(declared):
-                    if (norm == prefix or norm.startswith(prefix + "/")) and len(prefix) > best:
-                        best, target_idx = len(prefix), i
-            elif norm in owner:
-                # 规则 2：按引用反查所属集合
-                target_idx = owner[norm]
-            else:
-                # 规则 3：无引用可依据（单集合包的老形态）→ 归入第一个集合
-                target_idx = 0
+        try:
+            for rel, content in asset_files.items():
+                norm = str(rel).replace("\\", "/").lstrip("./")
+                if declared:
+                    # 规则 1：显式前缀最长匹配（支持多集合各自带目录前缀的包）
+                    target_idx = 0
+                    best = -1
+                    for i, prefix in enumerate(declared):
+                        if (norm == prefix or norm.startswith(prefix + "/")) and len(prefix) > best:
+                            best, target_idx = len(prefix), i
+                elif norm in owner:
+                    # 规则 2：按引用反查所属集合
+                    target_idx = owner[norm]
+                else:
+                    # 规则 3：无引用可依据（单集合包的老形态）→ 归入第一个集合
+                    target_idx = 0
 
-            col_dir = (self.assets_dir / created[target_idx]["collectionId"]).resolve()
-            target = (col_dir / norm).resolve()
-            if not _is_within(col_dir, target):
-                continue  # 防路径穿越：宁可跳过，也不写到集合目录之外
-            target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_bytes(content)
+                col_dir = (self.assets_dir / created[target_idx]["collectionId"]).resolve()
+                target = (col_dir / norm).resolve()
+                if not _is_within(col_dir, target):
+                    continue  # 防路径穿越：宁可跳过，也不写到集合目录之外
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes(content)
+        except Exception:
+            # 资产落盘失败也必须回滚新版本，否则会留下无资产/半资产课程；旧版本保留。
+            rollback_created()
+            raise
+
+        # 新集合及其资产均已写入后，最后删除旧版本；若前面的任何步骤失败，
+        # 旧版本仍保留，用户可以安全重试导入。
+        for old in existing:
+            self.store.delete_folder(old["id"])
 
         return {"libraryId": lib["id"], "imported": created, "packageId": package_id}
 

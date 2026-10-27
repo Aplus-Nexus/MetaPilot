@@ -70,18 +70,34 @@ export default function StatsPage() {
   // widgets 永远为空 → 主体网格渲染空，页面只剩标题，户看不到任何提示。
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState<string | null>(null)
+  const [coreError, setCoreError] = useState<string | null>(null)
+  const [courseError, setCourseError] = useState<string | null>(null)
   const t = useT()
 
   const load = useCallback(async () => {
     setLoading(true)
     setLoadError(null)
+    setCoreError(null)
+    setCourseError(null)
     try {
       // 组件清单是主体渲染的唯一依据：它失败才算整页失败；
       // 单个汇总接口失败不应拖垮整页（各 widget 内部自行处理缺失数据）。
       const w = await api.statsWidgets()
       setWidgets(w)
-      api.statsCoreSummary().then(setCore).catch(() => {})
-      if (courseEnabled) statsSummary("all").then(setCourse).catch(() => {})
+      const [coreResult, courseResult] = await Promise.all([
+        api.statsCoreSummary()
+          .then((value) => ({ ok: true as const, value }))
+          .catch((e) => ({ ok: false as const, error: e })),
+        courseEnabled
+          ? statsSummary("all")
+              .then((value) => ({ ok: true as const, value }))
+              .catch((e) => ({ ok: false as const, error: e }))
+          : Promise.resolve({ ok: true as const, value: null }),
+      ])
+      if (coreResult.ok) setCore(coreResult.value)
+      else setCoreError(coreResult.error instanceof Error ? coreResult.error.message : String(coreResult.error))
+      if (courseResult.ok) setCourse(courseResult.value)
+      else setCourseError(courseResult.error instanceof Error ? courseResult.error.message : String(courseResult.error))
     } catch (e) {
       setLoadError(e instanceof Error ? e.message : String(e))
     } finally {
@@ -147,6 +163,8 @@ export default function StatsPage() {
       {/* 网格（窄屏 2 列 / ≥sm 6 列） */}
       {loadError ? (
         <PageError message={loadError} onRetry={load} />
+      ) : coreError ? (
+        <PageError message={coreError} onRetry={load} />
       ) : loading ? (
         <div className="grid grid-cols-2 gap-3 auto-rows-min sm:grid-cols-6 sm:gap-4">
           {[0, 1, 2, 3].map((i) => (
@@ -209,7 +227,7 @@ export default function StatsPage() {
                   {w.source === "core" ? (
                     w.id === "aiUsage" ? <AiUsageWidget /> : <CoreWidget id={w.id} data={core} />
                   ) : (
-                    <CourseWidget id={w.id} data={course} enabled={courseEnabled} />
+                    <CourseWidget id={w.id} data={course} enabled={courseEnabled} error={courseError} />
                   )}
                 </CardContent>
               </Card>
@@ -588,10 +606,13 @@ function Heatmap({
 
 // ---------- course 插件组件 ----------
 
-function CourseWidget({ id, data, enabled }: { id: string; data: StatsSummary | null; enabled: boolean }) {
+function CourseWidget({ id, data, enabled, error }: { id: string; data: StatsSummary | null; enabled: boolean; error?: string | null }) {
   const t = useT()
   if (!enabled) {
     return <p className="text-sm text-muted-foreground">{t("core.stats.courseDisabled")}</p>
+  }
+  if (error) {
+    return <p className="text-sm text-destructive">{t("common.loadFailed")}：{error}</p>
   }
   if (!data) return <Skeleton className="h-20 w-full" />
   switch (id) {

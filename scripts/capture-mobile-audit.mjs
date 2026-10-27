@@ -20,6 +20,10 @@ const flag = (n, d) => { const i = args.indexOf(n); return i !== -1 && args[i + 
 const port = Number(flag("--port", 18099));
 const debugPort = Number(flag("--debug-port", 19222));
 const only = flag("--only", "");
+// 可指向任意构建产物（例如用旧 commit 重建的 dist）以做修复前/后对照
+const DIST = flag("--dist", "");
+const SUFFIX = flag("--suffix", "");
+const shotName = (n) => n + (SUFFIX ? SUFFIX : "");
 const CHROME = flag("--chrome", [
   "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
   "C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe",
@@ -37,7 +41,7 @@ const proc = spawn(python, [join(ROOT, "backend", "run.py")], {
     ...process.env,
     BACKEND_HOST: "127.0.0.1",
     BACKEND_PORT: String(port),
-    METAPILOT_FRONTEND_DIST: join(ROOT, "client", "dist"),
+    METAPILOT_FRONTEND_DIST: DIST ? resolve(DIST) : join(ROOT, "client", "dist"),
     METAPILOT_PLUGINS_DIR: join(ROOT, "backend", "plugins"),
     METAPILOT_SCRIPTS_DIR: join(ROOT, "backend", "scripts"),
   },
@@ -170,6 +174,9 @@ const VIEWPORT_PROBE = `(() => {
   const before = window.scrollX;
   window.scrollTo(50, window.scrollY);
   const canScrollX = window.scrollX;
+  const htmlScrollLeft = document.documentElement.scrollLeft;
+  const bodyScrollLeft = document.body.scrollLeft;
+  const maxHtmlScroll = document.documentElement.scrollWidth - document.documentElement.clientWidth;
   window.scrollTo(before, window.scrollY);
   const r = (el) => { const b = el.getBoundingClientRect(); return [Math.round(b.left), Math.round(b.top), Math.round(b.right), Math.round(b.bottom)]; };
   return JSON.stringify({
@@ -177,7 +184,11 @@ const VIEWPORT_PROBE = `(() => {
     visualViewport: window.visualViewport ? [window.visualViewport.width, window.visualViewport.height, window.visualViewport.scale] : null,
     documentElement: { clientWidth: document.documentElement.clientWidth, scrollWidth: document.documentElement.scrollWidth, rect: r(document.documentElement) },
     body: { clientWidth: document.body.clientWidth, scrollWidth: document.body.scrollWidth, rect: r(document.body) },
-    dpr: window.devicePixelRatio, canScrollX, scrollX: window.scrollX,
+    dpr: window.devicePixelRatio, canScrollX, htmlScrollLeft, bodyScrollLeft,
+    maxHtmlScrollX: maxHtmlScroll,
+    // 横向溢出却无法横向滚动 => 被裁掉且触达不到的内容
+    clippedButUnreachable: document.documentElement.scrollWidth > document.documentElement.clientWidth + 1
+      && Math.max(canScrollX, htmlScrollLeft, bodyScrollLeft) === 0,
   });
 })()`;
 
@@ -395,13 +406,21 @@ const DESKTOP_PROBE = `(() => {
 
 async function main() {
   // 前端 bundle 名带 hash 会变，不做写死断言：动态取出实际 bundle 并核对注释字面量是否已被摇掉
-  const distAssets = join(ROOT, "client", "dist", "assets");
+  const distAssets = join(resolve(DIST || join(ROOT, "client", "dist")), "assets");
+  const distRoot = resolve(DIST || join(ROOT, "client", "dist"));
+  const indexHtml = join(distRoot, "index.html");
+  const referenced = existsSync(indexHtml)
+    ? readFileSync(indexHtml, "utf8").match(/assets\/(index-[^"']+\.js)/)?.[1]
+    : null;
   const bundles = existsSync(distAssets)
     ? readdirSync(distAssets).filter((f) => /^index-.*\.js$/.test(f)) : [];
-  if (bundles.length) {
-    const src = readFileSync(join(distAssets, bundles[0]), "utf8");
+  // dist/assets 可能保留旧 hash 文件；优先读取 index.html 当前实际引用的 bundle，
+  // 避免审计脚本误读旧构建而给出过时结论。
+  const auditBundles = referenced && bundles.includes(referenced) ? [referenced] : bundles;
+  if (auditBundles.length) {
+    const src = readFileSync(join(distAssets, auditBundles[0]), "utf8");
     const leaked = /悬浮按钮：窄屏|左下角按钮/.test(src);
-    console.log(`前端 bundle: ${bundles.join(", ")} | AskAiPanel 注释字面量残留: ${leaked ? "⚠ 有" : "无 ✅"}`);
+    console.log(`前端 bundle: ${auditBundles.join(", ")} | AskAiPanel 注释字面量残留: ${leaked ? "⚠ 有" : "无 ✅"}`);
   } else {
     console.log("⚠ 未找到 client/dist/assets/index-*.js，请先构建前端");
   }
@@ -474,7 +493,7 @@ async function main() {
       // 溢出判定修正：经典滚动条会占布局宽度，比较元素右缘须用 clientWidth（布局视口宽）
       diag.realHorizontalOverflow = diag.overflowing.length > 0;
       const png = await cdp.send("Page.captureScreenshot", { format: "png", captureBeyondViewport: false });
-      const file = join(OUT_DIR, s.name + ".png");
+      const file = join(OUT_DIR, shotName(s.name) + ".png");
       writeFileSync(file, Buffer.from(png.data, "base64"));
       // 证据放大图：把首个重叠区域按 2 倍放大单独截一张
       if (diag.overlaps.length) {
@@ -485,7 +504,7 @@ async function main() {
         clip.width = Math.min(390 - clip.x, Math.max(rect[2], brect[2]) - clip.x + 8);
         clip.height = Math.min(s.h, Math.max(rect[3], brect[3]) - clip.y + 8);
         const z = await cdp.send("Page.captureScreenshot", { format: "png", clip });
-        writeFileSync(join(OUT_DIR, `evidence-${s.name}-overlap.png`), Buffer.from(z.data, "base64"));
+        writeFileSync(join(OUT_DIR, `evidence-${shotName(s.name)}-overlap.png`), Buffer.from(z.data, "base64"));
       }
       report[s.name] = { file, path: s.path, ...diag };
       // 定点证据：指定区域的放大截图 + 该点命中的元素栈
@@ -493,7 +512,7 @@ async function main() {
         const f = s.focus;
         const z = await cdp.send("Page.captureScreenshot", { format: "png",
           clip: { x: 0, y: f.y0, width: s.w, height: f.y1 - f.y0, scale: 2 } });
-        writeFileSync(join(OUT_DIR, f.file), Buffer.from(z.data, "base64"));
+        writeFileSync(join(OUT_DIR, shotName(f.file)), Buffer.from(z.data, "base64"));
         for (const pt of (f.points || [f.point])) {
           diag.focusPoints = diag.focusPoints || {};
           diag.focusPoints[`${pt.x},${pt.y}`] = JSON.parse(await cdp.evaluate(`JSON.stringify(document.elementsFromPoint(${pt.x}, ${pt.y}).slice(0,8).map((e) => {
@@ -512,7 +531,7 @@ async function main() {
       await browser.send("Target.closeTarget", { targetId });
     }
     browser.close();
-    writeFileSync(join(OUT_DIR, "audit-report.json"), JSON.stringify(report, null, 2));
+    writeFileSync(join(OUT_DIR, (SUFFIX ? "audit-report" + SUFFIX : "audit-report") + ".json"), JSON.stringify(report, null, 2));
     console.log("\n=== 诊断 ===");
     for (const [k, v] of Object.entries(report)) {
       console.log(`\n[${k}] ${v.path}  视口 ${v.innerWidth}x${v.innerHeight}  docScrollWidth=${v.docScrollWidth} clientWidth=${v.docClientWidth} 横向溢出=${v.horizontalOverflow}`);

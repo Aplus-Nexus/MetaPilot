@@ -56,13 +56,13 @@ function pluginIcon(name?: string): typeof Puzzle {
 export default function PluginsPage() {
   const t = useT()
   const { confirm } = useDialogs()
-  const { plugins, loaded, refresh, setEnabled } = usePluginsStore()
+  const { plugins, loaded, error: loadError, refresh, setEnabled } = usePluginsStore()
   const [tagFilter, setTagFilter] = useState<string | null>(null)
   const [changelogFor, setChangelogFor] = useState<PluginInfo | null>(null)
 
   useEffect(() => {
     ensurePluginsLoaded()
-    refresh()
+    void refresh().catch(() => {})
   }, [refresh])
 
   const filtered = useMemo(
@@ -153,7 +153,14 @@ export default function PluginsPage() {
             ))}
           </div>
 
-          {!loaded ? (
+          {!loaded && loadError ? (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-destructive/40 bg-destructive/5 px-3 py-3">
+              <p className="min-w-0 text-sm text-destructive">{t("common.loadFailed")}：{loadError}</p>
+              <Button variant="outline" size="sm" onClick={() => void refresh()}>
+                {t("common.retry")}
+              </Button>
+            </div>
+          ) : !loaded ? (
             <div className="space-y-3">
               <Skeleton className="h-28 w-full" />
               <Skeleton className="h-28 w-full" />

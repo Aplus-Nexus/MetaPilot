@@ -253,6 +253,7 @@ export default function AiInsightPage() {
   // 挂载类数据源可用性（后端能力元数据）：必须在 resources state 声明之后使用
   const symlinkAvailable = resources.sourceTypes?.symlink?.available ?? false
   const [loadingResources, setLoadingResources] = useState(true)
+  const [resourcesError, setResourcesError] = useState<string | null>(null)
   // 数据检索库：第一步（建索引）与第二步（问答）共用同一套选择，切 tab 选择保留
   const [sel, setSel] = useState<Map<string, InsightSourceRef>>(new Map())
 
@@ -313,6 +314,7 @@ export default function AiInsightPage() {
 
   const loadResources = useCallback(async () => {
     setLoadingResources(true)
+    setResourcesError(null)
     try {
       const r = await insightResources()
       setResources(r)
@@ -332,7 +334,7 @@ export default function AiInsightPage() {
         }
       }
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : t("insight.loadResourcesFailed"))
+      setResourcesError(e instanceof Error ? e.message : t("insight.loadResourcesFailed"))
     } finally {
       setLoadingResources(false)
     }
@@ -351,8 +353,8 @@ export default function AiInsightPage() {
   }, [model])
 
   useEffect(() => {
-    loadResources()
-    loadEmbed()
+    void loadResources()
+    void loadEmbed()
     // 默认保存目标（库/软链接唯一）：供「保存位置」选择器显示当前默认项
     api
       .getDefaultTarget()
@@ -573,16 +575,24 @@ export default function AiInsightPage() {
   }
 
   async function startEmbedding() {
-    const r = await insightEmbeddingStart(model)
-    if (r.started) toast.success(r.message ?? t("insight.startServiceToast"))
-    else toast.error(r.error ?? t("insight.startFailed"))
-    loadEmbed()
+    try {
+      const r = await insightEmbeddingStart(model)
+      if (r.started) toast.success(r.message ?? t("insight.startServiceToast"))
+      else toast.error(r.error ?? t("insight.startFailed"))
+      void loadEmbed()
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : t("insight.startFailed"))
+    }
   }
 
   async function stopEmbedding() {
-    await insightEmbeddingStop()
-    toast.success(t("insight.serviceStopped"))
-    loadEmbed()
+    try {
+      await insightEmbeddingStop()
+      toast.success(t("insight.serviceStopped"))
+      void loadEmbed()
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : t("insight.stopFailed"))
+    }
   }
 
   const embedHealthy = embedStatus?.healthy ?? false
@@ -863,6 +873,14 @@ export default function AiInsightPage() {
                     <div className="space-y-2">
                       <Skeleton className="h-8 w-full" />
                       <Skeleton className="h-8 w-full" />
+                    </div>
+                  ) : resourcesError ? (
+                    <div className="space-y-2 rounded-md border border-destructive/40 bg-destructive/5 px-3 py-3">
+                      <p className="text-xs text-destructive">{t("insight.loadResourcesFailed")}：{resourcesError}</p>
+                      <Button size="sm" variant="outline" onClick={() => void loadResources()}>
+                        <RefreshCw className="size-3.5" />
+                        {t("common.retry")}
+                      </Button>
                     </div>
                   ) : (
                     renderTree(sel, setSel)

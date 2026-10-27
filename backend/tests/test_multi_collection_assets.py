@@ -25,6 +25,7 @@ from app.plugins.base import manager
 from app.storage.progress import ProgressStore
 from app.storage.stats import StatsStore
 from app.storage.store import LibraryStore
+from app.services.importer import CourseImporter
 
 client = TestClient(app)
 
@@ -35,6 +36,7 @@ def _reset():
     app.state.store = LibraryStore(tmp)
     app.state.progress = ProgressStore(tmp)
     app.state.stats = StatsStore(tmp)
+    app.state.importer = CourseImporter(app.state.store, tmp / "assets" / "courses")
 
 
 def setup_function():
@@ -116,6 +118,26 @@ def test_multi_collection_assets_served_over_http():
         resp = client.get(f"/api/plugins/course/assets/{cid}/interactives/{expect.decode().lower()}.html")
         assert resp.status_code == 200, f"集合 {item['name']} 资产 404: {resp.status_code}"
         assert resp.content == expect
+
+
+def test_multi_collection_reimport_replaces_all_previous_collections():
+    manifest = {
+        "id": "multi-reimport",
+        "name": "多集合重导入",
+        "folders": [_col("甲", "interactives/x.html"), _col("乙", "interactives/y.html")],
+    }
+    first = _import(manifest, {"interactives/x.html": b"X", "interactives/y.html": b"Y"})
+    assert first.status_code == 200, first.text
+    lib_id = first.json()["libraryId"]
+    second = client.post(
+        "/api/plugins/course/import",
+        data={"libraryId": lib_id},
+        files={"file": ("course.zip", make_zip(manifest, {"interactives/x.html": b"X2", "interactives/y.html": b"Y2"}), "application/zip")},
+    )
+    assert second.status_code == 200, second.text
+    lib = client.get(f"/api/libraries/{lib_id}").json()
+    matching = [f for f in lib["folders"] if f.get("packageId") == "multi-reimport"]
+    assert len(matching) == 2
 
 
 def test_single_collection_legacy_behavior_preserved():

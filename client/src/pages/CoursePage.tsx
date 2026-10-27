@@ -78,10 +78,26 @@ export default function CoursePage() {
   async function exportCourse() {
     if (!cid) return
     try {
+      const response = await fetch(exportCourseUrl(cid))
+      if (!response.ok) {
+        let detail = response.statusText
+        try {
+          const body = await response.json()
+          detail = typeof body.detail === "string" ? body.detail : detail
+        } catch {
+          // 保留状态文本作为兜底错误
+        }
+        throw new Error(detail || t("course.exportFailed"))
+      }
+      const blob = await response.blob()
+      const url = URL.createObjectURL(blob)
       const a = document.createElement("a")
-      a.href = exportCourseUrl(cid)
+      a.href = url
       a.download = "course.zip"
+      document.body.appendChild(a)
       a.click()
+      a.remove()
+      URL.revokeObjectURL(url)
     } catch {
       toast.error(t("course.exportFailed"))
     }
@@ -101,8 +117,8 @@ export default function CoursePage() {
           : p,
       )
       toast.success(t("core.learn.clearedProgress"))
-    } catch {
-      /* 清空失败不阻断 */
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : t("common.failed"))
     }
   }
 

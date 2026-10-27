@@ -99,6 +99,34 @@ def test_vault_migrate_rejects_unsafe(tmp_path):
     assert r2.status_code == 400
 
 
+def test_vault_migrate_keeps_source_when_env_write_fails(tmp_path, monkeypatch):
+    """配置写入失败时不能先删源目录，且应清理未生效的目标副本。"""
+    import app.api.settings as settings_mod
+
+    src = tmp_path / "src-vault"
+    src.mkdir()
+    (src / "index.json").write_text('{"libraries": []}', encoding="utf-8")
+    (src / "libraries").mkdir()
+    (src / "libraries" / "keep.mpf").write_text("keep", encoding="utf-8")
+    monkeypatch.setattr(settings_mod, "DATA_DIR", src)
+    monkeypatch.setattr(settings_mod, "ENV_FILE", tmp_path / ".env")
+    monkeypatch.setattr(settings_mod, "_env_set", lambda *_: (_ for _ in ()).throw(OSError("read-only")))
+
+    target = tmp_path / "dst-vault"
+    target.mkdir()
+    r = client.post("/api/settings/vault/migrate", json={"path": str(target)})
+    assert r.status_code == 500
+    assert (src / "libraries" / "keep.mpf").exists()
+    assert not target.exists() or not any(target.iterdir())
+
+
+def test_vault_migrate_rejects_control_chars(tmp_path):
+    target = tmp_path / "dst-vault"
+    target.mkdir()
+    r = client.post("/api/settings/vault/migrate", json={"path": str(target) + "\nDATA_DIR=bad"})
+    assert r.status_code == 400
+
+
 def test_library_crud():
     # create
     lib = client.post("/api/libraries", json={"name": "我的库", "description": "d"}).json()
@@ -165,6 +193,15 @@ def test_tree_crud():
     client.put(f"/api/sections/{t['sec']['id']}", json={"name": "采样定理"})
     got = client.get(f"/api/libraries/{t['lib']['id']}").json()
     assert got["folders"][0]["documents"][0]["sections"][0]["name"] == "采样定理"
+
+
+def test_canvas_save_rejects_non_canvas_folder():
+    t = _make_tree()
+    r = client.put(
+        f"/api/folders/{t['col']['id']}/canvas",
+        json={"nodes": [], "edges": []},
+    )
+    assert r.status_code == 400
 
 
 def test_blocks_all_types():
