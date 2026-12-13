@@ -309,7 +309,7 @@ def test_plugin_metadata_source_is_plugin_json():
     assert p.source == "official"
     assert p.spec_version == "1.1"
     # schema v1.2 元数据字段：能力/块类型/功能列表/图标
-    assert p.content_types == ["single_choice", "multiple_choice", "fill_blank", "short_answer", "interactive"]
+    assert p.content_types == ["single_choice", "multiple_choice", "fill_blank", "short_answer", "interactive", "exam"]
     assert "course.learning" in p.capabilities
     assert p.features and p.icon == "GraduationCap"
 

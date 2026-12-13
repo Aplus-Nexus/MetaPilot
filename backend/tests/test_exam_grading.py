@@ -88,8 +88,21 @@ def _post_grade(cid: str, sid: str, bid: str, question_id: str, answer):
     )
 
 
+_ORIGINAL_GATEWAY = None
+
+
 def setup_function():
+    global _ORIGINAL_GATEWAY
+    _ORIGINAL_GATEWAY = getattr(app.state, "ai_gateway", None)
     _reset()
+
+
+def teardown_function():
+    # 本文件使用临时 FakeGateway；测试结束后恢复全局网关，避免污染后续测试。
+    if _ORIGINAL_GATEWAY is not None:
+        app.state.ai_gateway = _ORIGINAL_GATEWAY
+    elif hasattr(app.state, "ai_gateway"):
+        delattr(app.state, "ai_gateway")
 
 
 def test_import_preserves_exam_questions_and_settings():
