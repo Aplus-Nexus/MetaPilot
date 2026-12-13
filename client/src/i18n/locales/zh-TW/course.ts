@@ -83,6 +83,7 @@ export const courseZhTW: Record<string, string> = {
   "course.exam.answerPlaceholder": "填寫計算結果",
   "course.exam.subjectivePlaceholder": "寫出關鍵步驟、依據和結論",
   "course.exam.unclassified": "未分類",
+  "course.exam.restart": "重新開始整卷",
   "course.exam.type.single_choice": "單項選擇題",
   "course.exam.type.multiple_choice": "多項選擇題",
   "course.exam.type.judgment": "判斷題",

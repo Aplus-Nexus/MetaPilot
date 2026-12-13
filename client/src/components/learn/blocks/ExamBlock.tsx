@@ -20,7 +20,8 @@ interface ExamItem {
 }
 
 interface ExamRubricItem {
-  criterion: string
+  criterion?: string
+  point?: string
   points?: number
 }
 
@@ -146,7 +147,7 @@ function AnswerResult({ question, result }: { question: ExamQuestion; result: Ex
               <li key={idx} className="rounded-md bg-background/70 px-2 py-1">
                 {typeof item === "string"
                   ? item
-                  : `${(item as ExamRubricItem).criterion}${(item as ExamRubricItem).points != null ? `（${(item as ExamRubricItem).points} 分）` : ""}`}
+                  : `${((item as ExamRubricItem).criterion || (item as ExamRubricItem).point || "")}${(item as ExamRubricItem).points != null ? `（${(item as ExamRubricItem).points} 分）` : ""}`}
               </li>
             ))}
           </ul>
@@ -284,6 +285,17 @@ export function ExamBlock({ block, collectionId, sectionId }: { block: Block; co
     commit((prev) => ({ ...prev, finished: true }))
   }
 
+  function restartExam() {
+    commit(() => ({
+      answers: {},
+      results: {},
+      selfScores: {},
+      deadlineMs: Date.now() + durationSec * 1000,
+      finished: false,
+      examSubmittedCount: 0,
+    }))
+  }
+
   useEffect(() => {
     if (!dirtyRef.current) return
     const persisted = { ...exam, examSubmittedCount: submittedCount }
@@ -356,6 +368,11 @@ export function ExamBlock({ block, collectionId, sectionId }: { block: Block; co
                   <p className="mt-1 text-sm">{t("course.exam.finalPct", { pct: finalPct })}</p>
                 </div>
                 {pendingSelfScore > 0 && <Badge variant="outline">{t("course.exam.selfScorePending", { n: pendingSelfScore })}</Badge>}
+                {(exam.finished || allSubmitted) && (
+                  <Button type="button" variant="outline" onClick={restartExam} className="gap-2">
+                    <RotateCcw className="size-4" />{t("course.exam.restart")}
+                  </Button>
+                )}
               </div>
               <div className="mt-4 grid gap-2 sm:grid-cols-2">
                 {topics.map(([topic, item]) => (
@@ -487,7 +504,7 @@ export function ExamBlock({ block, collectionId, sectionId }: { block: Block; co
                       {result ? t("course.exam.revealedHint") : t("course.exam.immediateHint")}
                     </div>
                     <div className="flex gap-2">
-                      {result && <Button type="button" variant="outline" onClick={() => retryQuestion(q.id)} className="gap-2"><RotateCcw className="size-4" />{t("course.exam.retryQuestion")}</Button>}
+                      {result && !exam.finished && <Button type="button" variant="outline" onClick={() => retryQuestion(q.id)} className="gap-2"><RotateCcw className="size-4" />{t("course.exam.retryQuestion")}</Button>}
                       {!result && (
                         <Button type="button" onClick={() => void submitQuestion(q)} disabled={!hasAnswer(answer) || Boolean(gradingId) || exam.finished || !sectionId} className="gap-2">
                           {gradingId === q.id ? t("course.exam.grading") : t("course.exam.submitQuestion")}

@@ -83,6 +83,7 @@ export const courseZhCN: Record<string, string> = {
   "course.exam.answerPlaceholder": "填写计算结果",
   "course.exam.subjectivePlaceholder": "写出关键步骤、依据和结论",
   "course.exam.unclassified": "未分类",
+  "course.exam.restart": "重新开始整卷",
   "course.exam.type.single_choice": "单项选择题",
   "course.exam.type.multiple_choice": "多项选择题",
   "course.exam.type.judgment": "判断题",

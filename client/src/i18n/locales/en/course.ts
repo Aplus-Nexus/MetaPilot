@@ -83,6 +83,7 @@ export const courseEn: Record<string, string> = {
   "course.exam.answerPlaceholder": "Enter the result",
   "course.exam.subjectivePlaceholder": "Write the key steps, reasoning, and conclusion",
   "course.exam.unclassified": "Unclassified",
+  "course.exam.restart": "Restart full exam",
   "course.exam.type.single_choice": "Single choice",
   "course.exam.type.multiple_choice": "Multiple choice",
   "course.exam.type.judgment": "True / false",
