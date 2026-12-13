@@ -112,7 +112,9 @@ export SITE_DOMAIN='${SITE_DOMAIN}'"
 
 if [[ "$SERVER_ONLY" -eq 1 ]]; then
   run_bash() { { printf '%s\n' "$REMOTE_ENV_PREAMBLE"; cat; } | bash -s; }
-  run_cmd()  { "$@"; }
+  # server-only 的调用方传入的是完整命令字符串；直接 "$@" 会把整串当成
+  # 一个可执行文件名，导致 `rm -rf ...` 报 No such file or directory。
+  run_cmd()  { bash -c "$*"; }
 else
   run_bash() { { printf '%s\n' "$REMOTE_ENV_PREAMBLE"; cat; } | ssh "${SSH_OPTS[@]}" "${SSH_USER}@${SSH_HOST}" 'bash -s'; }
   run_cmd()  { ssh "${SSH_OPTS[@]}" "${SSH_USER}@${SSH_HOST}" "$@"; }
