@@ -272,3 +272,20 @@ def test_import_rollback_on_malformed_block():
     assert len(libs) == before, "导入失败后不应残留新建库/课程"
     names = [l["name"] for l in libs]
     assert "专业库" not in names, "导入失败后不应残留半导入库"
+
+
+def test_import_preserves_reference_source_metadata():
+    manifest = sample_manifest()
+    block = manifest["collections"][0]["documents"][0]["sections"][0]["blocks"][1]
+    block["sourceKind"] = "reference-bank"
+    block["sourceId"] = "C0L1Q1"
+    package = make_zip(manifest, {"interactives/demo.html": b"<h1>demo</h1>"})
+    response = client.post(
+        "/api/plugins/course/import",
+        files={"file": ("course.zip", package, "application/zip")},
+    )
+    assert response.status_code == 200, response.text
+    library = client.get(f"/api/libraries/{response.json()['libraryId']}").json()
+    imported = library["folders"][0]["documents"][0]["sections"][0]["blocks"][1]
+    assert imported["sourceKind"] == "reference-bank"
+    assert imported["sourceId"] == "C0L1Q1"
