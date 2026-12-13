@@ -12,7 +12,7 @@
 
 ## Global Constraints
 
-- 考试格式固定为 `30 单选 ×1 + 10 多选 ×2 + 20 判断 ×1 = 100`。
+- 考试格式固定为 `30 单选 ×1 + 10 多选 ×2 + 20 判断 ×1 = 70`；课程另用百分制正确率表达 90+ 目标。
 - 模拟卷默认 90 分钟；不得出现闭卷主观大题。
 - 至少交付 5 套可用模拟卷；目标 6 套，发布前不足 5 套即失败。
 - 主复习范围为导论+第一至第十二章；第十三至第十七章只做低成本兜底。
@@ -104,7 +104,7 @@ Expected: FAIL，原因分别是 `exam_service`/`ExamStore` 不存在。
 
 - `ExamStore` 使用 `_read_json`、`_write_json` 和 `threading.Lock`；草稿覆盖，attempt 追加，最多保留 100 条。
 - `exam_service.load_exam` 校验 `cid`/`examId` 安全字符并用 `Path.resolve()` 防止路径逃逸。
-- `validate_exam` 校验 30/10/20、每题形状、100 分、题号唯一、答案合法。
+- `validate_exam` 校验 30/10/20、每题形状、原始总分 70 分、题号唯一、答案合法。
 - `grade_exam` 严格集合比较多选，输出 `score`、`totalPoints`、`sectionScores`、`chapterScores`、`wrongQuestionIds`、`questionResults`。
 - `public_exam` 删除 `answer`、`answers`、`explanation`。
 
@@ -153,7 +153,7 @@ def test_exam_submit_scores_and_persists_attempt(tmp_path):
     payload = {"answers": {"S1": 0, "M1": [0, 2], "J1": 1}, "durationSec": 321}
     r = client.post("/api/plugins/course/exams/cid-1/mock-01/submit", json=payload)
     assert r.status_code == 200
-    assert r.json()["attempt"]["score"] == 100
+    assert r.json()["attempt"]["score"] == 70
     history = client.get("/api/plugins/course/exams/cid-1/mock-01/attempts").json()
     assert len(history["attempts"]) == 1
 ```
@@ -340,7 +340,7 @@ git commit -m "feat: 新增真实后端的模拟考试运行器与冲刺驾驶�
 
 **Interfaces:**
 - Consumes: 585 题解析结果、`original_questions.json`。
-- Produces: 6 个 exam JSON，每个 30/10/20、100 分、90 分钟。
+- Produces: 6 个 exam JSON，每个 30/10/20、原始总分 70 分、90 分钟。
 
 - [ ] **Step 1: 写失败题量与唯一性测试**
 
@@ -355,7 +355,7 @@ def test_six_mock_exams_are_full_and_unique():
         assert len(sections["single_choice"]["questions"]) == 30
         assert len(sections["multiple_choice"]["questions"]) == 10
         assert len(sections["judgment"]["questions"]) == 20
-        assert sum(len(s["questions"]) * s["pointsPerQuestion"] for s in exam["sections"]) == 100
+        assert sum(len(s["questions"]) * s["pointsPerQuestion"] for s in exam["sections"]) == 70
         ids.extend(q["id"] for s in exam["sections"] for q in s["questions"])
     assert len(ids) == len(set(ids)) == 360
 ```
@@ -480,7 +480,7 @@ git commit -m "feat: 补齐前12章精讲跨章易混矩阵与17章兜底"
 
 - 585 题全部出现且题号唯一。
 - 6 套模拟卷存在；至少 5 套通过完整校验。
-- 每套 30/10/20、100 分。
+- 每套 30/10/20、原始总分 70 分。
 - 360 个模拟题 ID 跨卷唯一。
 - 所有答案、解析、选项合法。
 - 所有资产路径存在。
