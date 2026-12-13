@@ -768,6 +768,7 @@ class LibraryStore:
                 for key in (
                     "content", "question", "options", "answer", "answers",
                     "blanks", "reference", "explanation", "keywords",
+                    "sourceKind", "sourceId",
                     "ai_graded", "title", "file", "height",
                     # 限时答题模块（交互式学习插件 1.1.0）
                     "timeLimitSec", "hiddenBefore", "autoSubmitOnTimeout", "retryable", "continuePrev",
@@ -796,6 +797,7 @@ class LibraryStore:
                 for key in (
                     "content", "question", "options", "answer", "answers",
                     "blanks", "reference", "explanation", "keywords",
+                    "sourceKind", "sourceId",
                     "ai_graded", "title", "file", "height",
                     # 限时答题模块（交互式学习插件 1.1.0）
                     "timeLimitSec", "hiddenBefore", "autoSubmitOnTimeout", "retryable", "continuePrev",
