@@ -225,7 +225,12 @@ push_tree() {
     local -a tar_excludes=()
     local ex
     for ex in "${excludes[@]}"; do
-      [[ "$ex" == --exclude=* ]] && tar_excludes+=("--exclude=${ex#--exclude=}")
+      [[ "$ex" == --exclude=* ]] || continue
+      ex="${ex#--exclude=}"
+      # rsync 的目录规则习惯写成 `dir/`；tar 若保留尾斜杠，会漏掉
+      # Git worktree 中作为普通文件的 `.git`（内容为 gitdir: ...）。
+      while [[ "$ex" == */ ]]; do ex="${ex%/}"; done
+      tar_excludes+=("--exclude=${ex}")
     done
     tar -czf - -C "${src%/}" "${tar_excludes[@]}" . \
       | ssh "${SSH_OPTS[@]}" "${SSH_USER}@${SSH_HOST}" \
