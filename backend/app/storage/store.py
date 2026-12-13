@@ -775,6 +775,8 @@ class LibraryStore:
                     "mode", "scenario", "multimodal",
                     # AI 评判结果（保存于交互块，重做覆盖）
                     "lastResult",
+                    # 整卷考试（exam）
+                    "instructions", "durationSec", "totalPoints", "allowImmediateReveal", "questions",
                 ):
                     if key in data and data[key] is not None:
                         block[key] = data[key]
@@ -803,6 +805,8 @@ class LibraryStore:
                     "mode", "scenario", "multimodal",
                     # AI 评判结果（保存于交互块，重做覆盖）
                     "lastResult",
+                    # 整卷考试（exam）
+                    "instructions", "durationSec", "totalPoints", "allowImmediateReveal", "questions",
                 ):
                     if key in data:
                         block[key] = data[key]

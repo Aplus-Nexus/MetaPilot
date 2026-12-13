@@ -406,6 +406,7 @@ def test_plugin_info_includes_metadata_v12():
     assert course["features"] and all(isinstance(f, str) for f in course["features"])
     assert "course.learning" in course["capabilities"]
     assert "single_choice" in course["contentTypes"]
+    assert "exam" in course["contentTypes"]
     assert by_id["symlink"]["icon"] == "FolderOpen"
     assert "symlink.mounts" in by_id["symlink"]["capabilities"]
     assert "symlink.mounts" in by_id["ai_insight"]["requires"]

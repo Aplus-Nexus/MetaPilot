@@ -2,8 +2,8 @@
   "specVersion": "1.1",
   "id": "course",
   "name": "交互式学习",
-  "version": "1.2.0",
-  "description": "交互式学习（原「课程」插件）：课程包制作与导入/导出、章节知识点学习（进度/时长统计/AI 判题）、限时答题模块、动态交互 HTML（AI 生成文本 / AI 评判结果页）",
+  "version": "1.3.0",
+  "description": "交互式学习（原「课程」）插件：课程包制作与导入/导出、章节知识点学习、题目与主观题 AI 判题、限时答题、整卷模拟考试、动态交互 HTML。",
   "author": "MetaPilot",
   "depends_on": [],
   "source": "official",
@@ -21,7 +21,8 @@
     "multiple_choice",
     "fill_blank",
     "short_answer",
-    "interactive"
+    "interactive",
+    "exam"
   ],
   "collection_kinds": {
     "course": {
@@ -38,10 +39,16 @@
     "主观题 AI 判分",
     "限时答题（隐藏题目 / 超时自动提交 / 可重试 / 接续上一题限时）",
     "动态交互块渲染（高度可拖拽、自适应内容高度、全屏）",
-    "动态交互 HTML（AI 生成文本 / 添加评判上下文 / 结束提交 AI 评判结果页）"
+    "动态交互 HTML（AI 生成文本 / 添加评判上下文 / 结束提交 AI 评判结果页）",
+    "整卷模拟考试（整卷计时 / 答题卡 / 单题提交后立即看答案 / 100 分制 / AI 主观题判分）"
   ],
   "icon": "GraduationCap",
   "changelog": [
+    {
+      "version": "1.3.0",
+      "date": "",
+      "summary": "新增 exam 整卷模拟考试块：课程包可内嵌题组、总分、时长和逐题解析；支持逐题即时提交与答案反馈、AI 主观题判分及评分细则兜底、整卷进度持久化与成绩汇总。"
+    },
     {
       "version": "1.2.0",
       "date": "",

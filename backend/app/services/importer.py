@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import io
 import json
+import math
 import re
 import shutil
 import zipfile
@@ -66,6 +67,78 @@ class CourseImporter:
                                 errors.append("存在缺少 type 字段的块（非法块）")
                             if b.get("type") == "interactive" and not b.get("file"):
                                 errors.append("interactive 块缺少 file 字段")
+                            if b.get("type") == "exam":
+                                errors.extend(self._validate_exam(b, doc.get("name", ""), sec.get("name", "")))
+        return errors
+
+    def _validate_exam(self, block: dict, doc_name: str, section_name: str) -> list[str]:
+        """校验整卷考试；分值、题号和答案必须完整，避免坏卷进入学习端。"""
+        errors: list[str] = []
+        label = f'考试块「{block.get("title") or doc_name} / {section_name}」'
+        questions = block.get("questions")
+        if not isinstance(questions, list) or not questions:
+            return [f"{label}缺少 questions（至少一道题）"]
+        try:
+            total_points = float(block.get("totalPoints", 0))
+        except (TypeError, ValueError):
+            total_points = 0.0
+        if total_points <= 0:
+            errors.append(f"{label}的 totalPoints 必须大于 0")
+        try:
+            duration = int(block.get("durationSec", 0))
+        except (TypeError, ValueError):
+            duration = 0
+        if duration <= 0:
+            errors.append(f"{label}的 durationSec 必须大于 0")
+
+        supported = {"single_choice", "multiple_choice", "judgment", "calculation", "short_answer", "analysis"}
+        seen_ids: set[str] = set()
+        points_sum = 0.0
+        for idx, q in enumerate(questions, 1):
+            qlabel = f"{label}第 {idx} 题"
+            if not isinstance(q, dict):
+                errors.append(f"{qlabel}必须是 JSON 对象")
+                continue
+            qid = str(q.get("id") or "").strip()
+            if not qid:
+                errors.append(f"{qlabel}缺少 id")
+            elif qid in seen_ids:
+                errors.append(f"{qlabel}的题目 id「{qid}」重复")
+            else:
+                seen_ids.add(qid)
+            qtype = str(q.get("type") or "")
+            if qtype not in supported:
+                errors.append(f"{qlabel}使用了不支持的题型「{qtype}」")
+            try:
+                qpoints = float(q.get("points", 0))
+            except (TypeError, ValueError):
+                qpoints = 0.0
+            if qpoints <= 0:
+                errors.append(f"{qlabel}的 points 必须大于 0")
+            else:
+                points_sum += qpoints
+            if qtype == "single_choice":
+                options = q.get("options")
+                if not isinstance(options, list) or len(options) < 2:
+                    errors.append(f"{qlabel}单选题至少需要两个 options")
+                if not isinstance(q.get("answer"), int) or not 0 <= q["answer"] < len(options or []):
+                    errors.append(f"{qlabel}单选题 answer 必须是有效选项下标")
+            elif qtype == "multiple_choice":
+                answers = q.get("answers")
+                if not isinstance(answers, list) or not answers:
+                    errors.append(f"{qlabel}多选题缺少 answers")
+            elif qtype == "judgment":
+                if not isinstance(q.get("answer"), bool):
+                    errors.append(f"{qlabel}判断题 answer 必须是 true/false")
+            elif qtype == "calculation":
+                items = q.get("items")
+                if items is not None and (not isinstance(items, list) or not items):
+                    errors.append(f"{qlabel}计算题 items 必须是非空数组")
+            elif qtype in {"short_answer", "analysis"} and not str(q.get("reference") or "").strip():
+                errors.append(f"{qlabel}主观题缺少 reference 参考答案")
+
+        if total_points > 0 and not math.isclose(points_sum, total_points, rel_tol=1e-9, abs_tol=1e-6):
+            errors.append(f"{label}题目分值合计 {points_sum:g} 与 totalPoints {total_points:g} 不一致")
         return errors
 
     # ---------------- 导入 ----------------
