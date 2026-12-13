@@ -24,6 +24,14 @@ source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/_common.sh"
 # ========================= 本脚本专属开关 =========================
 DRY_RUN="${DRY_RUN:-0}"                     # 1 = 只报告不落盘
 LIBRARY_NAME="${LIBRARY_NAME:-官方课程包}"  # 课程包统一导入的目标库名
+
+# 内容合并会多次读写同一份 .mpf；并发部署绝不能同时进入。
+# deploy.sh 会在停服务前先持有该锁并设置 CONTENT_SYNC_LOCK_HELD=1。
+if [[ "${CONTENT_SYNC_LOCK_HELD:-0}" != "1" ]]; then
+  mkdir -p "${DEPLOY_ROOT}/shared"
+  exec 9>"${DEPLOY_ROOT}/shared/content-sync.lock"
+  flock -n 9 || die "另一个内容同步/部署正在运行，请等待其完成"
+fi
 # ====================================================================
 
 [[ -x "${VENV_DIR}/bin/python" ]] || die "虚拟环境不存在：${VENV_DIR}/bin/python

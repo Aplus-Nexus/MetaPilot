@@ -361,6 +361,16 @@ else
   run_bash <<'INNER'
 set -euo pipefail
 source "${DEPLOY_SRC}/scripts/_common.sh"
+# 先取得部署级内容锁，再停服务。两个并发 deploy 若都先停服务再抢锁，
+# 后到的进程会在先行者同步期间把服务停掉，造成无谓中断。
+mkdir -p "${DEPLOY_ROOT}/shared"
+exec 9>"${DEPLOY_ROOT}/shared/content-sync.lock"
+if ! flock -n 9; then
+  warn "另一个内容同步/部署正在运行；本次跳过内容合并"
+  systemctl start metapilot 2>/dev/null || true
+  exit 1
+fi
+export CONTENT_SYNC_LOCK_HELD=1
 # 刻意**先停服务再合并**：内容合并会写 index.json 与 libraries/*.mpf，
 # 若与运行中的后端并发写，后端内存里的库缓存会被覆盖，
 # 用户正在进行的操作可能落到旧版本上（典型的丢失更新）。
