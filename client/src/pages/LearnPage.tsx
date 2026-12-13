@@ -42,6 +42,7 @@ const QUESTION_TYPES = new Set([
   "multiple_choice",
   "fill_blank",
   "short_answer",
+  "exam",
 ])
 
 export default function LearnPage() {
@@ -251,7 +252,7 @@ export default function LearnPage() {
   /** 当前小节需要作答的题目总数（用于「读到底部且全部做完」才自动标记学完）。 */
   const totalQuestions = useMemo(() => {
     if (!current) return 0
-    return current.section.blocks.filter((b) => QUESTION_TYPES.has(b.type)).length
+    return current.section.blocks.reduce((sum, b) => sum + questionUnits(b), 0)
   }, [current])
 
   /** 当前小节实时阅读进度（页面滑动比例 0~1），供目录圆圈显示部分进度。 */
@@ -1014,11 +1015,11 @@ function SectionBody({
     onReset()
   }, [reset, onReset])
   const total = useMemo(
-    () => section.blocks.filter((b) => QUESTION_TYPES.has(b.type)).length,
+    () => section.blocks.reduce((sum, b) => sum + questionUnits(b), 0),
     [section.blocks],
   )
   const answered = useMemo(
-    () => Object.values(answers).filter((r) => r.submitted || hasAnswerValue(r.value)).length,
+    () => Object.values(answers).reduce((sum, r) => sum + answerUnits(r), 0),
     [answers],
   )
   const pct = total > 0 ? Math.min(100, Math.round((answered / total) * 100)) : 0
@@ -1086,11 +1087,27 @@ function SectionBody({
         </p>
       ) : (
         section.blocks.map((block) => (
-          <BlockRenderer key={`${epoch}:${block.id}`} block={block} collectionId={cid} />
+          <BlockRenderer key={`${epoch}:${block.id}`} block={block} collectionId={cid} sectionId={section.id} />
         ))
       )}
     </div>
   )
+}
+
+function questionUnits(block: { type: string; questions?: unknown }): number {
+  if (!QUESTION_TYPES.has(block.type)) return 0
+  if (block.type === "exam") {
+    return Array.isArray(block.questions) ? block.questions.length : 0
+  }
+  return 1
+}
+
+function answerUnits(record: { submitted: boolean; value: unknown }): number {
+  const value = record.value as { examSubmittedCount?: unknown } | null
+  if (value && typeof value === "object" && Number.isFinite(Number(value.examSubmittedCount))) {
+    return Math.max(0, Number(value.examSubmittedCount))
+  }
+  return record.submitted || hasAnswerValue(record.value) ? 1 : 0
 }
 
 function hasAnswerValue(v: unknown): boolean {

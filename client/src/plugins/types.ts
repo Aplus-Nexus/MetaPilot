@@ -25,6 +25,8 @@ export interface PluginRoute {
 export interface PluginBlockRendererProps {
   block: Block
   collectionId: string
+  /** 当前学习小节 id；题目即时判分等需要服务端定位题块的能力会用到。 */
+  sectionId?: string
 }
 
 /** 导入对话框贡献的 tab（如课程插件提供的课程包导入） */

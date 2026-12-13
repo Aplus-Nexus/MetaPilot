@@ -131,7 +131,7 @@ export function AnswerProvider({
 
   // 上报已作答题数（用值变化触发，避免每次保存都回调）
   const answeredCount = useMemo(
-    () => Object.values(answers).filter((r) => r.submitted || hasValue(r.value)).length,
+    () => Object.values(answers).reduce((sum, r) => sum + submittedUnits(r), 0),
     [answers],
   )
   const prevCount = useRef(answeredCount)
@@ -144,6 +144,14 @@ export function AnswerProvider({
 
   const value = useMemo<AnswerCtx>(() => ({ answers, save, reset, epoch }), [answers, save, reset, epoch])
   return <AnswerContext.Provider value={value}>{children}</AnswerContext.Provider>
+}
+
+function submittedUnits(record: { submitted: boolean; value: unknown }): number {
+  const value = record.value as { examSubmittedCount?: unknown } | null
+  if (value && typeof value === "object" && Number.isFinite(Number(value.examSubmittedCount))) {
+    return Math.max(0, Number(value.examSubmittedCount))
+  }
+  return record.submitted || hasValue(record.value) ? 1 : 0
 }
 
 function hasValue(v: unknown): boolean {

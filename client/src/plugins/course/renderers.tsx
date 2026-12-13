@@ -3,6 +3,7 @@ import { ChoiceBlock } from "@/components/learn/blocks/ChoiceBlock"
 import { FillBlankBlock } from "@/components/learn/blocks/FillBlankBlock"
 import { ShortAnswerBlock } from "@/components/learn/blocks/ShortAnswerBlock"
 import { InteractiveBlock } from "@/components/learn/blocks/InteractiveBlock"
+import { ExamBlock } from "@/components/learn/blocks/ExamBlock"
 
 import type { PluginBlockRendererProps } from "../types"
 
@@ -31,4 +32,8 @@ export function renderInteractive({ block, collectionId }: PluginBlockRendererPr
       }}
     />
   )
+}
+
+export function renderExam({ block, collectionId, sectionId }: PluginBlockRendererProps) {
+  return <ExamBlock block={block} collectionId={collectionId} sectionId={sectionId ?? ""} />
 }

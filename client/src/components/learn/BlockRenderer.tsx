@@ -12,7 +12,7 @@ import { builtinFrontends, usePluginRuntimeFrontends } from "@/plugins/registry"
  * - 其余块类型由插件经扩展点注册块渲染器（如课程插件注册题目/交互块），核心不写死插件 id；
  * - 无渲染器（插件未启用）时按插件声明的 content_types 反查所需插件，以原始数据占位展示。
  */
-export function BlockRenderer({ block, collectionId }: { block: Block; collectionId: string }) {
+export function BlockRenderer({ block, collectionId, sectionId }: { block: Block; collectionId: string; sectionId?: string }) {
   const t = useT()
   const plugins = usePluginsStore((s) => s.plugins)
   const dynamic = usePluginRuntimeFrontends()
@@ -30,7 +30,7 @@ export function BlockRenderer({ block, collectionId }: { block: Block; collectio
     .map((p) => p.blockRenderers?.[block.type])
     .find(Boolean)
   if (Renderer) {
-    return <Renderer block={block} collectionId={collectionId} />
+    return <Renderer block={block} collectionId={collectionId} sectionId={sectionId} />
   }
 
   // 无渲染器：按插件声明的 content_types 反查所需插件（不写死插件 id 映射）

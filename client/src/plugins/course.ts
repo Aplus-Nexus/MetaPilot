@@ -14,6 +14,7 @@ import {
   renderFillBlank,
   renderShortAnswer,
   renderInteractive,
+  renderExam,
 } from "./course/renderers"
 
 import type { PluginBlockRendererProps, PluginFrontend } from "./types"
@@ -32,6 +33,7 @@ export const coursePlugin: PluginFrontend = {
     fill_blank: renderFillBlank as ComponentType<PluginBlockRendererProps>,
     short_answer: renderShortAnswer as ComponentType<PluginBlockRendererProps>,
     interactive: renderInteractive as ComponentType<PluginBlockRendererProps>,
+    exam: renderExam as ComponentType<PluginBlockRendererProps>,
   },
   // 扩展点：导入对话框的课程包 tab（核心 ImportDialog 渲染插槽）
   importTabs: [
