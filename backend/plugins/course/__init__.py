@@ -6,6 +6,7 @@ from fastapi import FastAPI
 from app.config import DATA_DIR
 from app.plugins.base import Plugin
 from app.storage.answers import AnswerStore
+from app.storage.exams import ExamStore
 from app.storage.progress import ProgressStore
 from app.storage.stats import StatsStore
 
@@ -15,21 +16,22 @@ class CoursePlugin(Plugin):
 
     def register(self, app: FastAPI) -> None:
         from .routes import router as plugins_router
+        from .routes_exams import router as exams_router
         from .routes_learning import ai_router, answers_router, assets_router, progress_router, stats_router
-        from .routes_exams import exams_router
         from .routes_interactive import ai_router as interactive_ai_router
 
         from app.stats_widgets import register_widget
 
         app.state.progress = ProgressStore(DATA_DIR)
         app.state.answers = AnswerStore(DATA_DIR)
+        app.state.exams = ExamStore(DATA_DIR)
         app.state.stats = StatsStore(DATA_DIR)
         app.include_router(plugins_router)
         app.include_router(progress_router)
         app.include_router(answers_router)
+        app.include_router(exams_router)
         app.include_router(stats_router)
         app.include_router(ai_router)
-        app.include_router(exams_router)
         app.include_router(interactive_ai_router)
         app.include_router(assets_router)
 
