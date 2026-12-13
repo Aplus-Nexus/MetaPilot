@@ -286,6 +286,11 @@ def import_courses(courses_dir: Path, data_dir: Path, store, importer,
 # ---------------------------------------------------------------------------
 # 校验
 # ---------------------------------------------------------------------------
+def resolve_interactive_asset(importer, collection_id: str, file_ref: str) -> Path:
+    """解析交互块资产路径；`#fragment` 属于页面内部状态，不是文件名。"""
+    return Path(importer.assets_dir) / collection_id / str(file_ref).split("#", 1)[0]
+
+
 def verify(store, importer, lib_name: str) -> bool:
     """导入后自检：确认没有同名重复、没有资产丢失。"""
     problems = []
@@ -317,7 +322,7 @@ def verify(store, importer, lib_name: str) -> bool:
             for sec in doc.get("sections") or []:
                 for blk in sec.get("blocks") or []:
                     if blk.get("type") == "interactive" and blk.get("file"):
-                        p = Path(importer.assets_dir) / cid / blk["file"]
+                        p = resolve_interactive_asset(importer, cid, blk["file"])
                         if not p.is_file():
                             missing += 1
     if missing:
