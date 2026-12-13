@@ -220,7 +220,14 @@ push_tree() {
     # 构建产物目录在推送前已显式删除，所以不会残留旧构建。
     warn "本机无 rsync，改用 tar over ssh（不删除远端多余文件）"
     log "推送 ${src} → ${dst}（tar）"
-    tar -czf - -C "${src%/}" . \
+    # tar 兜底也必须尊重 EXCLUDES：否则 .git、node_modules、个人数据与
+    # 临时构建目录会被整体上传，既慢又可能覆盖/泄露不应部署的内容。
+    local -a tar_excludes=()
+    local ex
+    for ex in "${excludes[@]}"; do
+      [[ "$ex" == --exclude=* ]] && tar_excludes+=("--exclude=${ex#--exclude=}")
+    done
+    tar -czf - -C "${src%/}" "${tar_excludes[@]}" . \
       | ssh "${SSH_OPTS[@]}" "${SSH_USER}@${SSH_HOST}" \
           "mkdir -p '${dst}' && tar -xzf - -C '${dst}'"
   fi
