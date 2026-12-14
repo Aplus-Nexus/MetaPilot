@@ -243,6 +243,15 @@ systemctl daemon-reload
 systemctl enable "$SERVICE_NAME" >/dev/null 2>&1 || true
 ok "已安装并 enable ${SERVICE_FILE}（首次启动由 deploy.sh 完成）"
 
+# 每日完整用户数据备份：安装脚本、unit 与 timer。timer 的 Persistent=true
+# 保证服务器在 03:30 关机时，下一次开机补跑。
+install -m 0755 "${DEPLOY_SRC}/scripts/backup-data.sh" "/usr/local/sbin/metapilot-backup-data"
+install -m 0644 "${DEPLOY_SRC}/systemd/metapilot-backup.service" "/etc/systemd/system/metapilot-backup.service"
+install -m 0644 "${DEPLOY_SRC}/systemd/metapilot-backup.timer" "/etc/systemd/system/metapilot-backup.timer"
+systemctl daemon-reload
+systemctl enable --now metapilot-backup.timer >/dev/null 2>&1 || true
+ok "已启用每日数据备份 timer"
+
 # ---------------------------------------------------------------------------
 # ⑨ 校验并重载 Nginx
 # ---------------------------------------------------------------------------

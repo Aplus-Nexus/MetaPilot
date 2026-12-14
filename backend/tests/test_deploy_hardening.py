@@ -18,3 +18,27 @@ def test_provision_installs_native_nginx_unit_before_metapilot_unit():
     nginx_install = script.index('systemd/nginx.service" "/etc/systemd/system/nginx.service')
     metapilot_install = script.index('render_template "${DEPLOY_SRC}/systemd/metapilot.service"')
     assert nginx_install < metapilot_install
+
+
+def test_backup_covers_all_user_data_and_is_lock_consistent():
+    script = (ROOT / "deploy" / "scripts" / "backup-data.sh").read_text(encoding="utf-8")
+    for lock in (
+        ".storage-write.lock",
+        ".progress.json.lock",
+        ".answers.json.lock",
+        ".stats.json.lock",
+        ".exam_attempts.json.lock",
+        ".ai_usage.json.lock",
+    ):
+        assert lock in script
+    assert "tar -C \"$DATA_DIR\"" in script
+    assert "gzip -t" in script
+    assert "sha256sum" in script
+    assert "KEEP_DAILY" in script
+    assert "KEEP_WEEKLY" in script
+
+
+def test_backup_timer_is_daily_and_catch_up_missed_runs():
+    timer = (ROOT / "deploy" / "systemd" / "metapilot-backup.timer").read_text(encoding="utf-8")
+    assert "OnCalendar=*-*-* 03:30:00" in timer
+    assert "Persistent=true" in timer

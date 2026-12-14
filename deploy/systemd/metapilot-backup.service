@@ -1,0 +1,12 @@
+[Unit]
+Description=MetaPilot complete data backup
+After=network.target
+[Service]
+Type=oneshot
+User=root
+Group=root
+Environment=DEPLOY_ROOT=/www/wwwroot/metapilot
+ExecStart=/usr/local/sbin/metapilot-backup-data
+TimeoutStartSec=600
+PrivateTmp=true
+NoNewPrivileges=true
