@@ -23,6 +23,16 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Optional
 
+try:
+    import fcntl
+except ImportError:  # pragma: no cover - Windows
+    fcntl = None
+
+try:
+    import msvcrt
+except ImportError:  # pragma: no cover - POSIX
+    msvcrt = None
+
 from ..services import mpf as mpf_service
 
 
@@ -165,6 +175,62 @@ def find_block(lib: dict, bid: str) -> tuple[Optional[dict], Optional[dict], Opt
 
 # ---------------- 库存储 ----------------
 
+class _StorageLock:
+    """同一数据目录内跨线程、跨进程的写事务锁。
+
+    仅靠 ``threading.Lock`` 无法覆盖多个 uvicorn worker、独立导入脚本与部署脚本；
+    它们在各自进程内都以为自己是唯一写者，会读到同一旧版并互相覆盖。锁文件由
+    操作系统在进程退出/崩溃时自动释放，不会像手写 lockfile 那样留下永久死锁。
+    同一线程可重入，便于公开写方法调用其它同样加锁的方法。
+    """
+
+    def __init__(self, path: Path):
+        self.path = path
+        self._thread_lock = threading.RLock()
+        self._local = threading.local()
+
+    def __enter__(self):
+        self._thread_lock.acquire()
+        depth = getattr(self._local, "depth", 0)
+        if depth == 0:
+            handle = self.path.open("a+b")
+            try:
+                if fcntl is not None:
+                    fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
+                elif msvcrt is not None:  # pragma: no cover - Windows
+                    handle.seek(0, os.SEEK_END)
+                    if handle.tell() == 0:
+                        handle.write(b"0")
+                        handle.flush()
+                        os.fsync(handle.fileno())
+                    handle.seek(0)
+                    msvcrt.locking(handle.fileno(), msvcrt.LK_LOCK, 1)
+                self._local.handle = handle
+            except BaseException:
+                handle.close()
+                self._thread_lock.release()
+                raise
+        self._local.depth = depth + 1
+        return self
+
+    def __exit__(self, exc_type, exc, tb):
+        depth = self._local.depth - 1
+        self._local.depth = depth
+        if depth == 0:
+            handle = self._local.handle
+            try:
+                if fcntl is not None:
+                    fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
+                elif msvcrt is not None:  # pragma: no cover - Windows
+                    handle.seek(0)
+                    msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
+            finally:
+                handle.close()
+                del self._local.handle
+        self._thread_lock.release()
+        return False
+
+
 # 库文件解析缓存的条目上限（防止库多且大时内存无界增长）
 MAX_CACHED_LIBS = 64
 
@@ -198,7 +264,7 @@ class LibraryStore:
         self.libs_dir = self.root / "libraries"
         self.index_path = self.root / "index.json"
         self.libs_dir.mkdir(parents=True, exist_ok=True)
-        self.lock = threading.Lock()
+        self.lock = _StorageLock(self.root / ".storage-write.lock")
         # 库文件解析缓存：lid -> (mtime_ns, size, 解析结果)
         # 为什么自己建缓存而不用 functools.lru_cache：解析 .mpf 的代价依赖磁盘上的**文件内容**，
         # 而 lru_cache 只按参数 key 缓存，既看不到文件变化（改了库却返回旧树），
@@ -208,7 +274,9 @@ class LibraryStore:
         self._lib_cache: dict[str, tuple] = {}
         self._cache_lock = threading.Lock()
         if not self.index_path.exists():
-            _write_json(self.index_path, {"libraries": []})
+            with self.lock:
+                if not self.index_path.exists():
+                    _write_json(self.index_path, {"libraries": []})
 
     def _invalidate_lib_cache(self, lid: str) -> None:
         """写入后立刻失效（不等下一次 mtime 比对，杜绝同粒度写入导致的陈旧命中）。"""
@@ -310,11 +378,14 @@ class LibraryStore:
             lib["isDefault"] = self.is_default_target("library", lid)
             return lib
         if json_path.exists():
-            # 旧 .json 格式：读取并自动迁移为 .mpf
-            lib = _read_json(json_path, None)
-            if lib is not None:
-                self._save_lib(lib)
-                return lib
+            # 旧 .json 格式：读取并自动迁移为 .mpf。迁移也必须持有写锁，
+            # 避免两个 worker 同时迁移时重复写索引或覆盖并发更新。
+            with self.lock:
+                lib = _read_json(json_path, None)
+                if lib is not None and not mpf_path.exists():
+                    self._save_lib(lib)
+                if lib is not None:
+                    return lib
         raise KeyError(f"库不存在: {lid}")
 
     def _save_lib(self, lib: dict) -> None:
@@ -466,7 +537,8 @@ class LibraryStore:
     def set_default_target(self, kind: str, target_id: str) -> dict:
         """设置默认保存目标（唯一）：库或软链接都经此登记，AI 洞察等插件读取。"""
         entry = {"kind": kind, "id": target_id}
-        _write_json(self.root / "default_target.json", entry)
+        with self.lock:
+            _write_json(self.root / "default_target.json", entry)
         return entry
 
     def is_default_target(self, kind: str, target_id: str) -> bool:
