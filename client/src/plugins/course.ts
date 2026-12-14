@@ -1,12 +1,12 @@
 /** 课程插件（official）：课程页路由 + 统计导航 + 扩展点（块渲染器/课程导入 tab/集合创建转换）。 */
 import { BarChart3 } from "lucide-react"
-import type { ComponentType } from "react"
+import { lazy, type ComponentType } from "react"
 
 import { toast } from "@/lib/toast"
 import { translate } from "@/i18n"
 import { api } from "@/lib/api"
-import CoursePage from "@/pages/CoursePage"
-import StatsPage from "@/pages/StatsPage"
+const CoursePage = lazy(() => import("@/pages/CoursePage"))
+const StatsPage = lazy(() => import("@/pages/StatsPage"))
 import { CourseImportTab } from "./course/importTab"
 import { convertCollection } from "./course/api"
 import {

@@ -1,7 +1,8 @@
 /** AI 洞察插件（official）：AI 洞察页路由 + 导航。 */
 import { Lightbulb } from "lucide-react"
+import { lazy } from "react"
 
-import AiInsightPage from "@/pages/AiInsightPage"
+const AiInsightPage = lazy(() => import("@/pages/AiInsightPage"))
 
 import type { PluginFrontend } from "./types"
 

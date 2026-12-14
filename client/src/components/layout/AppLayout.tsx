@@ -1,5 +1,5 @@
 import { Link, NavLink, Outlet, useLocation } from "react-router-dom"
-import { useEffect, useState } from "react"
+import { Suspense, useEffect, useState } from "react"
 import { BookOpen, BookOpenText, Globe, Library, Menu, Puzzle, Settings2, type LucideIcon } from "lucide-react"
 import { resolveLucideIcon } from "@/lib/iconRegistry"
 
@@ -44,6 +44,15 @@ const trailingNav: NavItem[] = [
   { to: "/plugins", label: "nav.plugins", icon: Puzzle },
   { to: "/settings", label: "nav.settings", icon: Settings2 },
 ]
+
+function RouteLoading() {
+  const t = useT()
+  return (
+    <div className="mx-auto flex w-full max-w-7xl items-center justify-center px-4 py-16 text-sm text-muted-foreground">
+      {t("common.loading")}
+    </div>
+  )
+}
 
 export default function AppLayout() {
   const plugins = usePluginsStore((s) => s.plugins)
@@ -208,7 +217,9 @@ export default function AppLayout() {
         </div>
       </header>
       <main className="flex-1">
-        <Outlet />
+        <Suspense fallback={<RouteLoading />}>
+          <Outlet />
+        </Suspense>
       </main>
     </div>
   )

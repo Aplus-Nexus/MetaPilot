@@ -1,16 +1,16 @@
-import { useEffect } from "react"
+import { lazy, useEffect } from "react"
 import { Route, Routes, useLocation } from "react-router-dom"
 
 import AppLayout from "@/components/layout/AppLayout"
 import ErrorBoundary from "@/components/layout/ErrorBoundary"
-import LibraryHome from "@/pages/LibraryHome"
-import CanvasPage from "@/pages/CanvasPage"
-import LearnPage from "@/pages/LearnPage"
-import EditPage from "@/pages/EditPage"
-import PluginsPage from "@/pages/PluginsPage"
-import SettingsPage from "@/pages/SettingsPage"
-import TutorialsPage from "@/pages/TutorialsPage"
-import NotFound from "@/pages/NotFound"
+const LibraryHome = lazy(() => import("@/pages/LibraryHome"))
+const CanvasPage = lazy(() => import("@/pages/CanvasPage"))
+const LearnPage = lazy(() => import("@/pages/LearnPage"))
+const EditPage = lazy(() => import("@/pages/EditPage"))
+const PluginsPage = lazy(() => import("@/pages/PluginsPage"))
+const SettingsPage = lazy(() => import("@/pages/SettingsPage"))
+const TutorialsPage = lazy(() => import("@/pages/TutorialsPage"))
+const NotFound = lazy(() => import("@/pages/NotFound"))
 import { allPluginRoutes, usePluginRuntimeFrontends } from "@/plugins/registry"
 import { ensurePluginsLoaded } from "@/stores/plugins"
 

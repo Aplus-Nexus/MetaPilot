@@ -1,5 +1,5 @@
 /** 前端插件注册表类型定义（docs/04-插件开发规范.md §6）。 */
-import type { ComponentType } from "react"
+import type { ComponentType, LazyExoticComponent } from "react"
 import type { LucideIcon } from "lucide-react"
 import type { Block } from "@/lib/api"
 import type { Lang } from "@/i18n"
@@ -18,7 +18,7 @@ export interface PluginNavItem {
 export interface PluginRoute {
   path: string
   /** 页面组件（App.tsx 渲染时才创建元素，避免模块顶层建元素） */
-  Component: ComponentType
+  Component: ComponentType | LazyExoticComponent<ComponentType>
 }
 
 /** 块渲染器 props（与核心 BlockRenderer 一致） */
