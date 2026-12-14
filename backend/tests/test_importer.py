@@ -350,3 +350,13 @@ def test_reimport_removes_orphaned_old_asset_directory():
     assert new_cid != old_cid
     assert not old_dir.exists(), "成功替换后旧集合资产目录应被回收"
     assert (app.state.importer.assets_dir / new_cid / "interactives" / "demo.html").read_bytes() == b"<h1>new</h1>"
+
+
+def test_zip_bomb_total_uncompressed_limit_is_enforced(monkeypatch):
+    import app.services.importer as importer_module
+
+    monkeypatch.setattr(importer_module, "MAX_UNCOMPRESSED_TOTAL_BYTES", 2048)
+    manifest = sample_manifest()
+    package = make_zip(manifest, {"interactives/bomb.bin": b"x" * 4096})
+    with __import__("pytest").raises(ValueError, match="解压总大小超过上限"):
+        app.state.importer.import_zip_bytes(package)

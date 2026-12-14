@@ -23,6 +23,31 @@ from ..storage.store import LibraryStore, find_folder, gen_id, now_iso
 
 FORMAT_VERSION = 1
 
+# 课程包解压防线：压缩上传、manifest、单资产、总解压量和 entry 数全部设上限。
+# 正常课程包通常只有几 MB；这些上限给大型互动课件留足空间，同时避免 zip bomb
+# 在内存仅 3.6 GiB 的生产机上把进程拖垮。
+MAX_COURSE_ZIP_BYTES = 64 * 1024 * 1024
+MAX_MANIFEST_BYTES = 16 * 1024 * 1024
+MAX_SINGLE_ASSET_BYTES = 64 * 1024 * 1024
+MAX_UNCOMPRESSED_TOTAL_BYTES = 128 * 1024 * 1024
+MAX_ZIP_ENTRIES = 2000
+
+
+def _read_zip_entry_limited(zf: zipfile.ZipFile, info: zipfile.ZipInfo, limit: int) -> bytes:
+    """流式读取一个 zip entry，并在真实解压字节超过上限时立即停止。"""
+    parts: list[bytes] = []
+    total = 0
+    with zf.open(info, "r") as stream:
+        while True:
+            chunk = stream.read(1024 * 1024)
+            if not chunk:
+                break
+            total += len(chunk)
+            if total > limit:
+                raise ValueError(f"课程包条目 {info.filename} 解压后过大")
+            parts.append(chunk)
+    return b"".join(parts)
+
 
 def _is_within(base: Path, target: Path) -> bool:
     """target 是否位于 base 之内（防路径穿越）。
@@ -294,21 +319,47 @@ class CourseImporter:
         return {"libraryId": lib["id"], "imported": created, "packageId": package_id}
 
     def import_zip_bytes(self, data: bytes, library_id: str = "") -> dict:
+        if len(data) > MAX_COURSE_ZIP_BYTES:
+            raise ValueError(f"课程包压缩后超过上限 {MAX_COURSE_ZIP_BYTES // (1024 * 1024)} MB")
         try:
             zf = zipfile.ZipFile(io.BytesIO(data))
         except zipfile.BadZipFile:
             raise ValueError("不是有效的 zip 课程包")
         with zf:
-            names = zf.namelist()
-            manifest_names = [n for n in names if n.endswith("manifest.json")]
+            infos = zf.infolist()
+            files = [info for info in infos if not info.is_dir()]
+            if len(files) > MAX_ZIP_ENTRIES:
+                raise ValueError(f"课程包文件数超过上限 {MAX_ZIP_ENTRIES}")
+            manifest_names = [info for info in files if info.filename.endswith("manifest.json")]
             if not manifest_names:
                 raise ValueError("课程包缺少 manifest.json")
-            manifest = json.loads(zf.read(manifest_names[0]).decode("utf-8"))
-            assets = {
-                n: zf.read(n)
-                for n in names
-                if not n.endswith("/") and n != manifest_names[0] and not n.endswith("manifest.json")
-            }
+            manifest_info = manifest_names[0]
+            if manifest_info.file_size > MAX_MANIFEST_BYTES:
+                raise ValueError("manifest.json 解压后过大")
+            try:
+                manifest_bytes = _read_zip_entry_limited(zf, manifest_info, MAX_MANIFEST_BYTES)
+                manifest = json.loads(manifest_bytes.decode("utf-8"))
+            except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+                raise ValueError("manifest.json 不是有效的 UTF-8 JSON") from exc
+
+            assets: dict[str, bytes] = {}
+            total_uncompressed = 0
+            for info in files:
+                if info is manifest_info or info.filename.endswith("manifest.json"):
+                    continue
+                if info.file_size > MAX_SINGLE_ASSET_BYTES:
+                    raise ValueError(f"课程包资产 {info.filename} 解压后过大")
+                try:
+                    content = _read_zip_entry_limited(zf, info, MAX_SINGLE_ASSET_BYTES)
+                except RuntimeError as exc:
+                    raise ValueError(f"无法读取课程包资产 {info.filename}") from exc
+                total_uncompressed += len(content)
+                if total_uncompressed > MAX_UNCOMPRESSED_TOTAL_BYTES:
+                    raise ValueError(
+                        f"课程包解压总大小超过上限 "
+                        f"{MAX_UNCOMPRESSED_TOTAL_BYTES // (1024 * 1024)} MB"
+                    )
+                assets[info.filename] = content
         return self.import_package(manifest, assets, library_id)
 
     # ---------------- MetaPilot 文件（.mpf）导入 / 导出 ----------------

@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, Uplo
 from fastapi.responses import Response
 
 from app.plugins.base import requires_plugin
+from app.services.importer import MAX_COURSE_ZIP_BYTES
 from app.storage.store import find_folder, now_iso
 
 router = APIRouter(
@@ -22,7 +23,13 @@ async def import_course(
     libraryId: str = Form(""),
 ):
     importer = request.app.state.importer
-    data = await file.read()
+    # 先按压缩大小限制读取，避免把超大请求体整个搬进内存后才拒绝。
+    data = await file.read(MAX_COURSE_ZIP_BYTES + 1)
+    if len(data) > MAX_COURSE_ZIP_BYTES:
+        raise HTTPException(
+            status_code=413,
+            detail=f"课程包压缩后超过上限 {MAX_COURSE_ZIP_BYTES // (1024 * 1024)} MB",
+        )
     try:
         return importer.import_zip_bytes(data, library_id=libraryId or "")
     except ValueError as e:
