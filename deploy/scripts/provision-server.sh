@@ -230,6 +230,12 @@ fi
 # ⑧ systemd 服务
 # ---------------------------------------------------------------------------
 step "⑧ systemd 服务"
+# 宝塔的 sysv-generator nginx unit 不跟踪 master（Restart=no），崩溃后不会自愈。
+# 安装原生 unit 到 /etc/systemd/system/nginx.service，优先级高于生成器产物。
+install -m 0644 "${DEPLOY_SRC}/systemd/nginx.service" "/etc/systemd/system/nginx.service"
+systemctl daemon-reload
+systemctl enable nginx >/dev/null 2>&1 || true
+ok "已安装 Nginx 原生自愈 unit"
 mkdir -p "$(dirname "$SERVICE_FILE")"
 render_template "${DEPLOY_SRC}/systemd/metapilot.service" "$SERVICE_FILE"
 chmod 0644 "$SERVICE_FILE"

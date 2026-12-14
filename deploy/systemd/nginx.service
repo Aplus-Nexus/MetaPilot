@@ -1,0 +1,30 @@
+# MetaPilot 生产主机使用的 Nginx 原生 systemd unit。
+#
+# 宝塔原生的 nginx.service 是 systemd-sysv-generator 从 LSB 脚本自动生成的：
+#   GuessMainPID=no + RemainAfterExit=yes + Restart=no
+# 因此 systemd 不跟踪 nginx master，进程崩溃后不会自动拉起。本文件放到
+# /etc/systemd/system/nginx.service 后优先级高于 generator 产物，并由 PIDFile
+# 跟踪真实 master，实现崩溃自动恢复。
+[Unit]
+Description=Nginx web server (MetaPilot managed native unit)
+Documentation=https://nginx.org/en/docs/
+After=network-online.target remote-fs.target nss-lookup.target
+Wants=network-online.target
+
+[Service]
+Type=forking
+PIDFile=/www/server/nginx/logs/nginx.pid
+ExecStartPre=/www/server/nginx/sbin/nginx -t -c /www/server/nginx/conf/nginx.conf
+ExecStart=/www/server/nginx/sbin/nginx -c /www/server/nginx/conf/nginx.conf
+ExecReload=/www/server/nginx/sbin/nginx -s reload
+ExecStop=-/www/server/nginx/sbin/nginx -s quit
+TimeoutStartSec=30
+TimeoutStopSec=30
+Restart=always
+RestartSec=5
+LimitNOFILE=51200
+KillMode=mixed
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
