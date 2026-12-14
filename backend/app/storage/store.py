@@ -231,6 +231,10 @@ class _StorageLock:
         return False
 
 
+# 其它 JSON 存储（进度/答案/考试/AI 用量）复用同一套跨进程锁语义。
+StorageLock = _StorageLock
+
+
 # 库文件解析缓存的条目上限（防止库多且大时内存无界增长）
 MAX_CACHED_LIBS = 64
 

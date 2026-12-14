@@ -13,11 +13,10 @@
 """
 from __future__ import annotations
 
-import threading
 from pathlib import Path
 from typing import Any, Optional
 
-from .store import _read_json, _write_json, now_iso
+from .store import StorageLock, _read_json, _write_json, now_iso
 
 # 单次写入的答案体积上限（防止异常大文本把 answers.json 撑爆）
 MAX_VALUE_CHARS = 20000
@@ -28,7 +27,7 @@ MAX_BLOCKS_PER_SECTION = 500
 class AnswerStore:
     def __init__(self, data_dir: str | Path):
         self.path = Path(data_dir) / "answers.json"
-        self.lock = threading.Lock()
+        self.lock = StorageLock(self.path.with_name(f".{self.path.name}.lock"))
 
     def _load(self) -> dict:
         data = _read_json(self.path, None)

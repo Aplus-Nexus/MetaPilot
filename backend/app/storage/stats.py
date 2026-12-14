@@ -1,18 +1,17 @@
 """学习时长统计存储。"""
 from __future__ import annotations
 
-import threading
 from datetime import datetime
 from pathlib import Path
 from typing import Optional
 
-from .store import _read_json, _write_json, gen_id, now_iso
+from .store import StorageLock, _read_json, _write_json, gen_id, now_iso
 
 
 class StatsStore:
     def __init__(self, data_dir: str | Path):
         self.path = Path(data_dir) / "stats.json"
-        self.lock = threading.Lock()
+        self.lock = StorageLock(self.path.with_name(f".{self.path.name}.lock"))
 
     def _load(self) -> dict:
         data = _read_json(self.path, None)

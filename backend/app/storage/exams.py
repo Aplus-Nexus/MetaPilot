@@ -9,12 +9,11 @@
 from __future__ import annotations
 
 import json
-import threading
 from copy import deepcopy
 from pathlib import Path
 from typing import Any
 
-from .store import _read_json, _write_json, now_iso
+from .store import StorageLock, _read_json, _write_json, now_iso
 
 MAX_DRAFT_ANSWERS = 200
 MAX_DRAFT_JSON_CHARS = 50_000
@@ -28,7 +27,7 @@ def _empty() -> dict:
 class ExamStore:
     def __init__(self, data_dir: str | Path):
         self.path = Path(data_dir) / "exam_attempts.json"
-        self.lock = threading.Lock()
+        self.lock = StorageLock(self.path.with_name(f".{self.path.name}.lock"))
 
     def _load(self) -> dict:
         data = _read_json(self.path, None)

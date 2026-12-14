@@ -4,11 +4,11 @@
 """
 from __future__ import annotations
 
-import json
-import threading
 from datetime import datetime, time, timedelta
 from pathlib import Path
 from typing import Optional
+
+from .store import StorageLock, _read_json, _write_json
 
 MAX_RECORDS = 20000
 
@@ -16,22 +16,15 @@ MAX_RECORDS = 20000
 class AIUsageStore:
     def __init__(self, data_dir: Path):
         self.path = Path(data_dir) / "ai_usage.json"
-        self._lock = threading.Lock()
+        self._lock = StorageLock(self.path.with_name(f".{self.path.name}.lock"))
 
     def _load(self) -> list[dict]:
-        if not self.path.exists():
-            return []
-        try:
-            data = json.loads(self.path.read_text(encoding="utf-8"))
-            return data.get("records", []) if isinstance(data, dict) else []
-        except Exception:
-            return []
+        data = _read_json(self.path, None)
+        records = data.get("records") if isinstance(data, dict) else None
+        return records if isinstance(records, list) else []
 
     def _save(self, records: list[dict]) -> None:
-        self.path.write_text(
-            json.dumps({"records": records[-MAX_RECORDS:]}, ensure_ascii=False, indent=2),
-            encoding="utf-8",
-        )
+        _write_json(self.path, {"records": records[-MAX_RECORDS:]})
 
     def add(self, record: dict) -> None:
         """record: {ts, plugin, model, provider, inputTokens, cachedTokens, outputTokens, cost}"""
