@@ -134,20 +134,16 @@ def test_failed_reimport_keeps_previous_course(monkeypatch):
     lib_id = first.json()["libraryId"]
     old_cid = first.json()["imported"][0]["collectionId"]
 
-    original = app.state.store.create_document
-
-    def fail_create_document(*args, **kwargs):
+    def fail_create_folder_tree(*args, **kwargs):
         raise OSError("simulated disk failure")
 
-    monkeypatch.setattr(app.state.store, "create_document", fail_create_document)
+    monkeypatch.setattr(app.state.store, "create_folder_tree", fail_create_folder_tree)
     failed = client.post(
         "/api/plugins/course/import",
         data={"libraryId": lib_id},
         files={"file": ("c.zip", z, "application/zip")},
     )
     assert failed.status_code == 500
-    monkeypatch.setattr(app.state.store, "create_document", original)
-
     lib = client.get(f"/api/libraries/{lib_id}").json()
     matching = [f for f in lib["folders"] if f.get("packageId") == "demo-course"]
     assert [f["id"] for f in matching] == [old_cid]
@@ -289,3 +285,47 @@ def test_import_preserves_reference_source_metadata():
     imported = library["folders"][0]["documents"][0]["sections"][0]["blocks"][1]
     assert imported["sourceKind"] == "reference-bank"
     assert imported["sourceId"] == "C0L1Q1"
+
+
+def test_large_import_uses_single_library_write(monkeypatch):
+    """批量导入应在内存构建整棵课程树，只落盘一次，避免逐块 O(n²) 写放大。"""
+    manifest = sample_manifest()
+    docs = manifest["collections"][0]["documents"]
+    docs[0]["sections"] = [
+        {
+            "name": f"知识点{i}",
+            "blocks": [
+                {"type": "markdown", "content": f"# 块{i}-{j}\n" + ("x" * 120)}
+                for j in range(10)
+            ],
+        }
+        for i in range(6)
+    ]
+    manifest["collections"][0]["documents"] = docs * 2
+    for i, doc in enumerate(manifest["collections"][0]["documents"]):
+        doc["name"] = f"第{i+1}章"
+    package = make_zip(manifest, {"interactives/demo.html": b"<h1>demo</h1>"})
+
+    store = app.state.store
+    writes = {"count": 0}
+    original_save = store._save_lib
+
+    def counted_save(lib):
+        writes["count"] += 1
+        original_save(lib)
+
+    monkeypatch.setattr(store, "_save_lib", counted_save)
+    response = client.post(
+        "/api/plugins/course/import",
+        files={"file": ("large.zip", package, "application/zip")},
+    )
+    assert response.status_code == 200, response.text
+    assert writes["count"] <= 2, f"expected one batch write, got {writes['count']}"
+
+    library = client.get(f"/api/libraries/{response.json()['libraryId']}").json()
+    imported_blocks = sum(
+        len(section["blocks"])
+        for doc in library["folders"][0]["documents"]
+        for section in doc["sections"]
+    )
+    assert imported_blocks == 120

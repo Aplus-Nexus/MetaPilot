@@ -191,28 +191,19 @@ class CourseImporter:
 
         try:
             for col_data in manifest.get("folders", manifest.get("collections", [])):
-                col = self.store.create_folder(lib["id"], {
+                tree_data = {
                     "name": col_data["name"],
                     "kind": col_data.get("kind", "course"),
                     "description": col_data.get("description", ""),
                     "author": col_data.get("author", manifest.get("author", "")),
                     "version": col_data.get("version", manifest.get("version", "1.0.0")),
                     "formatVersion": manifest.get("formatVersion", FORMAT_VERSION),
-                })
-                col["packageId"] = package_id
-                self.store.update_folder(col["id"], {"packageId": package_id})
-                # 先登记已创建的顶层集合；后续文档/小节写入若失败，
-                # 回滚也必须能清理这个尚未完成的集合。
+                    "documents": col_data.get("documents", []),
+                }
+                # 单锁内一次性构建完整课程树并落盘，避免逐块「解析整库+重写整库」
+                # 造成的 O(N²) 写放大和并发写坏文件风险。
+                col = self.store.create_folder_tree(lib["id"], tree_data, package_id=package_id)
                 created.append({"collectionId": col["id"], "name": col["name"]})
-                for doc_data in col_data.get("documents", []):
-                    doc = self.store.create_document(col["id"], {
-                        "name": doc_data["name"],
-                        "docType": doc_data.get("docType", "study"),
-                    })
-                    for sec_data in doc_data.get("sections", []):
-                        sec = self.store.create_section(doc["id"], {"name": sec_data["name"]})
-                        for block_data in sec_data.get("blocks", []):
-                            self.store.add_block(sec["id"], block_data)
         except Exception:
             # 中途失败回滚：清理本次已建内容，避免半导入残留脏数据。
             # 库是本流程新建且无其它内容时一并删除，否则仅删本次集合。

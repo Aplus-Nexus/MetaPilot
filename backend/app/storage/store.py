@@ -120,6 +120,29 @@ def find_block(lib: dict, bid: str) -> tuple[Optional[dict], Optional[dict], Opt
 # 库文件解析缓存的条目上限（防止库多且大时内存无界增长）
 MAX_CACHED_LIBS = 64
 
+BLOCK_FIELDS = (
+    "content", "question", "options", "answer", "answers",
+    "blanks", "reference", "explanation", "keywords",
+    "sourceKind", "sourceId",
+    "ai_graded", "title", "file", "height",
+    # 限时答题模块（交互式学习插件 1.1.0）
+    "timeLimitSec", "hiddenBefore", "autoSubmitOnTimeout", "retryable", "continuePrev",
+    # 动态交互 HTML（mode=dynamic + 情景设定 + 多模态开关）
+    "mode", "scenario", "multimodal",
+    # AI 评判结果（保存于交互块，重做覆盖）
+    "lastResult",
+    # 整卷考试（exam）
+    "instructions", "durationSec", "totalPoints", "allowImmediateReveal", "questions",
+)
+
+
+def make_block(data: dict) -> dict:
+    block = {"id": gen_id(), "type": data["type"]}
+    for key in BLOCK_FIELDS:
+        if key in data and data[key] is not None:
+            block[key] = data[key]
+    return block
+
 
 class LibraryStore:
     def __init__(self, data_dir: str | Path):
@@ -462,6 +485,56 @@ class LibraryStore:
             self._save_lib(lib)
             return folder
 
+    def create_folder_tree(self, lid: str, data: dict, package_id: str = "") -> dict:
+        """一次性构建课程/文件夹完整子树并只落盘一次。
+
+        课程包导入天然拥有完整 manifest；逐文档/小节/块调用单点写入 API 会导致
+        每加一个块都重新解析、深拷贝并序列化整库，复杂度退化为 O(块数²)。
+        """
+        with self.lock:
+            lib = self._load_lib(lid)
+            stamp = now_iso()
+            folder = {
+                "id": gen_id(),
+                "name": data["name"],
+                "kind": data.get("kind", "note"),
+                "description": data.get("description", ""),
+                "author": data.get("author", ""),
+                "version": data.get("version", "1.0.0"),
+                "formatVersion": data.get("formatVersion", 1),
+                "packageId": data.get("packageId", package_id),
+                "createdAt": stamp,
+                "updatedAt": stamp,
+                "documents": [],
+                "folders": [],
+                "canvas": {"nodes": [], "edges": []} if data.get("kind") == "canvas" else None,
+            }
+            for doc_data in data.get("documents", []):
+                doc = {
+                    "id": gen_id(),
+                    "name": doc_data["name"],
+                    "docType": doc_data.get("docType", "study"),
+                    "folderId": doc_data.get("folderId", ""),
+                    "createdAt": stamp,
+                    "updatedAt": stamp,
+                    "sections": [],
+                }
+                for sec_data in doc_data.get("sections", []):
+                    sec = {
+                        "id": gen_id(),
+                        "name": sec_data["name"],
+                        "refDocId": sec_data.get("refDocId", ""),
+                        "createdAt": stamp,
+                        "updatedAt": stamp,
+                        "blocks": [make_block(block_data) for block_data in sec_data.get("blocks", [])],
+                    }
+                    doc["sections"].append(sec)
+                folder["documents"].append(doc)
+            lib.setdefault("folders", []).append(folder)
+            lib["updatedAt"] = stamp
+            self._save_lib(lib)
+            return folder
+
     def update_folder(self, fid: str, data: dict) -> dict:
         with self.lock:
             for lib in self._iter_all_libs():
@@ -764,23 +837,7 @@ class LibraryStore:
                 _, _, sec = find_section(lib, sid)
                 if sec is None:
                     continue
-                block = {"id": gen_id(), "type": data["type"]}
-                for key in (
-                    "content", "question", "options", "answer", "answers",
-                    "blanks", "reference", "explanation", "keywords",
-                    "sourceKind", "sourceId",
-                    "ai_graded", "title", "file", "height",
-                    # 限时答题模块（交互式学习插件 1.1.0）
-                    "timeLimitSec", "hiddenBefore", "autoSubmitOnTimeout", "retryable", "continuePrev",
-                    # 动态交互 HTML（mode=dynamic + 情景设定 + 多模态开关）
-                    "mode", "scenario", "multimodal",
-                    # AI 评判结果（保存于交互块，重做覆盖）
-                    "lastResult",
-                    # 整卷考试（exam）
-                    "instructions", "durationSec", "totalPoints", "allowImmediateReveal", "questions",
-                ):
-                    if key in data and data[key] is not None:
-                        block[key] = data[key]
+                block = make_block(data)
                 sec.setdefault("blocks", []).append(block)
                 lib["updatedAt"] = now_iso()
                 sec["updatedAt"] = now_iso()
