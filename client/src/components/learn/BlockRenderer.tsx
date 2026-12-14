@@ -1,3 +1,4 @@
+import ErrorBoundary from "@/components/layout/ErrorBoundary"
 import { useT } from "@/i18n"
 import type { Block } from "@/lib/api"
 import { usePluginsStore, ensurePluginsLoaded } from "@/stores/plugins"
@@ -30,7 +31,11 @@ export function BlockRenderer({ block, collectionId, sectionId }: { block: Block
     .map((p) => p.blockRenderers?.[block.type])
     .find(Boolean)
   if (Renderer) {
-    return <Renderer block={block} collectionId={collectionId} sectionId={sectionId} />
+    return (
+      <ErrorBoundary compact resetKeys={[block.id, block.type, collectionId, sectionId]}>
+        <Renderer block={block} collectionId={collectionId} sectionId={sectionId} />
+      </ErrorBoundary>
+    )
   }
 
   // 无渲染器：按插件声明的 content_types 反查所需插件（不写死插件 id 映射）
