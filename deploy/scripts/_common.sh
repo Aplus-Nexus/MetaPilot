@@ -233,7 +233,15 @@ maybe_install_compression_extra() {
 # ---------------------------------------------------------------------------
 reload_nginx() {
   if "$NGINX_BIN" -t; then
-    "$NGINX_BIN" -s reload
+    # 宝塔的 nginx.pid 在部分故障恢复场景下可能为空；`nginx -s reload`
+    # 此时只能报 invalid PID。systemd 已可靠跟踪 MainPID，直接向该进程发 HUP。
+    local main_pid
+    main_pid="$(systemctl show nginx -p MainPID --value 2>/dev/null || true)"
+    if [[ "$main_pid" =~ ^[0-9]+$ && "$main_pid" -gt 0 ]]; then
+      /bin/kill -HUP "$main_pid"
+    else
+      "$NGINX_BIN" -s reload
+    fi
     ok "Nginx 已重载"
   else
     die "Nginx 配置校验失败，原配置保持不变（原因见上方 nginx -t 输出）"
