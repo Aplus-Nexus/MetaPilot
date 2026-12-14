@@ -421,11 +421,29 @@ class LibraryStore:
     # ---- 内部 ----
     def _load_index(self) -> list[dict]:
         data = _read_json(self.index_path, None)
-        if not isinstance(data, dict):
-            # 文件存在但结构畸形（非 dict）：按空库处理，避免相关 API 全量 500
+        if isinstance(data, dict):
+            items = data.get("libraries")
+            if isinstance(items, list):
+                return items
+        # index.json 缺失/畸形时不能直接返回空列表：磁盘上的 .mpf 仍然完好，
+        # 否则用户会看到“所有课程突然消失”。持写锁重读一次（避免其它进程已修复）
+        # 后从库文件重建摘要，并把修复结果原子写回。
+        if not any(self.libs_dir.glob("*.mpf")):
             return []
-        items = data.get("libraries")
-        return items if isinstance(items, list) else []
+        with self.lock:
+            data = _read_json(self.index_path, None)
+            if isinstance(data, dict) and isinstance(data.get("libraries"), list):
+                return data["libraries"]
+            recovered: list[dict] = []
+            for lib_path in sorted(self.libs_dir.glob("*.mpf")):
+                try:
+                    lib = self._parse_lib_cached(lib_path, lib_path.stem)
+                except (KeyError, OSError, ValueError):
+                    continue
+                recovered.append(self._make_index_entry(lib))
+            if recovered:
+                self._save_index(recovered)
+            return recovered
 
     def _save_index(self, items: list[dict]) -> None:
         _write_json(self.index_path, {"libraries": items})
@@ -508,9 +526,8 @@ class LibraryStore:
         self._refresh_index_item(lib)
         self.invalidate_content_version_cache()
 
-    def _refresh_index_item(self, lib: dict) -> None:
-        items = self._load_index()
-        entry = {
+    def _make_index_entry(self, lib: dict) -> dict:
+        return {
             "id": lib["id"],
             "name": lib["name"],
             "description": lib.get("description", ""),
@@ -527,11 +544,14 @@ class LibraryStore:
                     # 避免为拿一个 id 而拉取整份集合详情
                     "firstSectionId": _first_section_id(f),
                     "sectionCount": _section_count(f),
-                    "sectionCount": _section_count(f),
                 }
                 for f in _folders(lib)
             ],
         }
+
+    def _refresh_index_item(self, lib: dict) -> None:
+        items = self._load_index()
+        entry = self._make_index_entry(lib)
         for i, it in enumerate(items):
             if it["id"] == lib["id"]:
                 items[i] = entry
@@ -592,6 +612,7 @@ class LibraryStore:
                     "name": f["name"],
                     "kind": f.get("kind", "note"),
                     "firstSectionId": _first_section_id(f),
+                    "sectionCount": _section_count(f),
                 }
                 for f in _folders(lib)
             ]

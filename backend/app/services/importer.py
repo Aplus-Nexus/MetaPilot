@@ -285,6 +285,11 @@ class CourseImporter:
         # 旧版本仍保留，用户可以安全重试导入。
         for old in existing:
             self.store.delete_folder(old["id"])
+            # 新版本已完整落盘后才回收旧集合资产。只删除 assets_dir 内的旧 cid，
+            # 防止异常 packageId/路径把回收范围扩到目录外。
+            old_assets = (self.assets_dir / old["id"]).resolve()
+            if _is_within(self.assets_dir.resolve(), old_assets):
+                shutil.rmtree(old_assets, ignore_errors=True)
 
         return {"libraryId": lib["id"], "imported": created, "packageId": package_id}
 

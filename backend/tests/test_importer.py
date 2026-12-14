@@ -329,3 +329,24 @@ def test_large_import_uses_single_library_write(monkeypatch):
         for section in doc["sections"]
     )
     assert imported_blocks == 120
+
+
+def test_reimport_removes_orphaned_old_asset_directory():
+    first_zip = make_zip(sample_manifest(), {"interactives/demo.html": b"<h1>old</h1>"})
+    first = client.post("/api/plugins/course/import", files={"file": ("c.zip", first_zip, "application/zip")})
+    assert first.status_code == 200
+    old_cid = first.json()["imported"][0]["collectionId"]
+    old_dir = app.state.importer.assets_dir / old_cid
+    assert (old_dir / "interactives" / "demo.html").read_bytes() == b"<h1>old</h1>"
+
+    second_zip = make_zip(sample_manifest(), {"interactives/demo.html": b"<h1>new</h1>"})
+    second = client.post(
+        "/api/plugins/course/import",
+        data={"libraryId": first.json()["libraryId"]},
+        files={"file": ("c.zip", second_zip, "application/zip")},
+    )
+    assert second.status_code == 200
+    new_cid = second.json()["imported"][0]["collectionId"]
+    assert new_cid != old_cid
+    assert not old_dir.exists(), "成功替换后旧集合资产目录应被回收"
+    assert (app.state.importer.assets_dir / new_cid / "interactives" / "demo.html").read_bytes() == b"<h1>new</h1>"
