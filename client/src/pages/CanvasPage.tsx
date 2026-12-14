@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react"
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom"
 import ReactMarkdown from "react-markdown"
 import remarkGfm from "remark-gfm"
@@ -53,6 +53,29 @@ const RESIZE_STYLE: Record<ResizeDir, { style: React.CSSProperties; cursor: stri
   e: { style: { right: -5, top: "50%", transform: "translateY(-50%)" }, cursor: "ew-resize" },
   w: { style: { left: -5, top: "50%", transform: "translateY(-50%)" }, cursor: "ew-resize" },
 }
+interface CanvasActionsHandle {
+  current: {
+    onNodeMouseDown: (e: React.MouseEvent, node: CanvasNode) => void
+    endLinkOn: (targetId: string) => void
+    removeNode: (id: string) => void
+    startEdit: (node: CanvasNode) => void
+    commitEdit: () => void
+    changeEditText: (value: string) => void
+    startResize: (e: React.MouseEvent, node: CanvasNode, dir: ResizeDir) => void
+    beginHandle: (e: React.MouseEvent, node: CanvasNode, side: string) => void
+    selectEdgeAt: (edge: CanvasEdge, clientX: number, clientY: number) => void
+  } | null
+}
+
+interface WheelAccumulator {
+  panX: number
+  panY: number
+  zoom: boolean
+  anchorX: number
+  anchorY: number
+  factor: number
+}
+
 const MIN_NODE_W = 60
 const MIN_NODE_H = 40
 
@@ -125,6 +148,230 @@ function sideOfNode(node: CanvasNode, p: { x: number; y: number }): string {
   return dy > 0 ? "bottom" : "top"
 }
 
+function centerOfNode(node: CanvasNode, side?: string) {
+  const s = side ? SIDES.find((x) => x.key === side) : undefined
+  return { x: node.x + node.width * (s?.dx ?? 0.5), y: node.y + node.height * (s?.dy ?? 0.5) }
+}
+
+const CANVAS_REMARK_PLUGINS = [remarkGfm]
+
+/** 边只依赖自身和两端节点；拖动一个节点时无关边保持 memo 命中。 */
+const CanvasEdgeView = memo(function CanvasEdgeView({
+  edge,
+  fromNode,
+  toNode,
+  selected,
+  actions,
+}: {
+  edge: CanvasEdge
+  fromNode: CanvasNode
+  toNode: CanvasNode
+  selected: boolean
+  actions: CanvasActionsHandle
+}) {
+  const aCenter = { x: fromNode.x + fromNode.width / 2, y: fromNode.y + fromNode.height / 2 }
+  const bCenter = { x: toNode.x + toNode.width / 2, y: toNode.y + toNode.height / 2 }
+  const fromSide = edge.fromSide ?? sideOfNode(fromNode, bCenter)
+  const toSide = edge.toSide ?? sideOfNode(toNode, aCenter)
+  const p1 = centerOfNode(fromNode, fromSide)
+  const p2 = centerOfNode(toNode, toSide)
+  const color = resolveColor(edge.color) ?? "#94a3b8"
+  const d = edgePath(p1, p2, edge.styleAttributes?.pathfindingMethod)
+  const fromEnd = edge.fromEnd === "arrow"
+  const toEnd = edge.toEnd === "arrow" || edge.toEnd == null
+  const toAngle = sideAngle(toSide) + Math.PI
+  const fromAngle = sideAngle(fromSide) + Math.PI
+  return (
+    <g>
+      <path
+        d={d}
+        fill="none"
+        stroke={color}
+        strokeWidth={selected ? 3 : 1.5}
+        style={{ pointerEvents: "stroke", cursor: "pointer" }}
+        onMouseDown={(ev) => {
+          ev.stopPropagation()
+          actions.current?.selectEdgeAt(edge, ev.clientX, ev.clientY)
+        }}
+      />
+      {toEnd && <polygon points={arrowPoints(p2.x, p2.y, toAngle)} fill={color} className="pointer-events-none" />}
+      {fromEnd && <polygon points={arrowPoints(p1.x, p1.y, fromAngle)} fill={color} className="pointer-events-none" />}
+    </g>
+  )
+}, (prev, next) =>
+  prev.edge === next.edge &&
+  prev.fromNode === next.fromNode &&
+  prev.toNode === next.toNode &&
+  prev.selected === next.selected &&
+  prev.actions === next.actions,
+)
+
+const CanvasEdgeLabelView = memo(function CanvasEdgeLabelView({
+  edge,
+  fromNode,
+  toNode,
+}: {
+  edge: CanvasEdge
+  fromNode: CanvasNode
+  toNode: CanvasNode
+}) {
+  if (!edge.label) return null
+  const aCenter = { x: fromNode.x + fromNode.width / 2, y: fromNode.y + fromNode.height / 2 }
+  const bCenter = { x: toNode.x + toNode.width / 2, y: toNode.y + toNode.height / 2 }
+  const fromSide = edge.fromSide ?? sideOfNode(fromNode, bCenter)
+  const toSide = edge.toSide ?? sideOfNode(toNode, aCenter)
+  const p1 = centerOfNode(fromNode, fromSide)
+  const p2 = centerOfNode(toNode, toSide)
+  return (
+    <div
+      className="pointer-events-none absolute z-10 -translate-x-1/2 -translate-y-1/2 rounded bg-background px-1.5 py-0.5 text-[10px] text-muted-foreground shadow-sm"
+      style={{ left: (p1.x + p2.x) / 2, top: (p1.y + p2.y) / 2 }}
+    >
+      {edge.label}
+    </div>
+  )
+}, (prev, next) => prev.edge === next.edge && prev.fromNode === next.fromNode && prev.toNode === next.toNode)
+
+/** 节点动作通过稳定 ref 读取最新闭包；拖动一个节点不会重渲染其它节点。 */
+const CanvasNodeView = memo(function CanvasNodeView({
+  node,
+  isSelected,
+  isEditing,
+  editText,
+  actions,
+}: {
+  node: CanvasNode
+  isSelected: boolean
+  isEditing: boolean
+  editText: string
+  actions: CanvasActionsHandle
+}) {
+  const t = useT()
+  return (
+    <div
+      data-node
+      onMouseDown={(e) => actions.current?.onNodeMouseDown(e, node)}
+      onMouseUp={() => actions.current?.endLinkOn(node.id)}
+      className={cn(
+        "group absolute cursor-grab p-2 active:cursor-grabbing",
+        node.type === "text" && "rounded-md border border-transparent bg-card shadow-sm transition-colors hover:border-border",
+        (node.type === "file" || node.type === "link") && "rounded-md border bg-card shadow-sm",
+        node.type === "group" && cn("rounded-lg border border-dashed", node.color ? "border-foreground/60" : "border-foreground/25"),
+        isSelected && "ring-2 ring-primary",
+      )}
+      style={{
+        left: node.x,
+        top: node.y,
+        width: node.width,
+        height: node.height,
+        borderColor: node.color || undefined,
+        background: node.type === "group"
+          ? `${resolveColor(node.color) ?? "rgba(100,116,139,0.6)"}1f`
+          : undefined,
+      }}
+    >
+      <button
+        onMouseDown={(e) => e.stopPropagation()}
+        onClick={() => actions.current?.removeNode(node.id)}
+        className={cn(
+          "absolute -right-2 -top-2 z-10 rounded-full bg-background p-0.5 text-muted-foreground opacity-0 shadow hover:text-destructive group-hover:opacity-100 hover:opacity-100",
+          isSelected && "opacity-100",
+        )}
+        title={t("core.canvas.deleteNode")}
+      >
+        <Trash2 className="size-3" />
+      </button>
+
+      {node.type === "text" ? (
+        isEditing ? (
+          <textarea
+            autoFocus
+            value={editText}
+            onChange={(e) => actions.current?.changeEditText(e.target.value)}
+            onBlur={() => actions.current?.commitEdit()}
+            onMouseDown={(e) => e.stopPropagation()}
+            className="h-full w-full resize-none bg-transparent text-xs outline-none"
+          />
+        ) : (
+          <div
+            onDoubleClick={() => actions.current?.startEdit(node)}
+            className="markdown-body canvas-node-md h-full w-full overflow-auto text-xs"
+            style={{ textAlign: node.styleAttributes?.textAlign }}
+          >
+            {node.text ? (
+              <ReactMarkdown remarkPlugins={CANVAS_REMARK_PLUGINS}>{node.text}</ReactMarkdown>
+            ) : (
+              <span className="text-muted-foreground">{t("core.canvas.empty")}</span>
+            )}
+          </div>
+        )
+      ) : node.type === "file" ? (
+        <div className="flex h-full w-full items-center gap-1.5 text-xs text-muted-foreground" title={node.file}>
+          <FileText className="size-3.5 shrink-0 text-primary" />
+          <span className="truncate">{node.file?.split("/").pop() || node.file}</span>
+        </div>
+      ) : node.type === "link" ? (
+        <a
+          href={node.url}
+          target="_blank"
+          rel="noreferrer"
+          onMouseDown={(e) => e.stopPropagation()}
+          className="flex h-full w-full items-center gap-1.5 text-xs text-primary hover:underline"
+        >
+          <Link2 className="size-3.5 shrink-0" />
+          <span className="truncate">{node.label || node.url}</span>
+        </a>
+      ) : (
+        <div className="absolute inset-x-2 top-2 text-center text-xs font-medium text-foreground/70">
+          {node.label || t("core.canvas.group")}
+        </div>
+      )}
+
+      {!isEditing && (
+        <>
+          {RESIZE_DIRS.map((dir) => (
+            <div
+              key={dir}
+              onMouseDown={(e) => actions.current?.startResize(e, node, dir)}
+              className={cn(
+                "absolute z-20 size-2.5 rounded-full border border-primary bg-background opacity-0 shadow-sm transition-opacity group-hover:opacity-100 hover:scale-125",
+                isSelected && "opacity-100",
+              )}
+              style={RESIZE_STYLE[dir].style}
+              title={t("core.canvas.resize")}
+            />
+          ))}
+        </>
+      )}
+
+      {!isEditing && (
+        <>
+          {SIDES.map((s) => (
+            <div
+              key={s.key}
+              onMouseDown={(e) => actions.current?.beginHandle(e, node, s.key)}
+              className={cn(
+                "absolute z-10 size-2.5 rounded-full border border-primary bg-background opacity-0 transition-opacity group-hover:opacity-100",
+                isSelected && "opacity-100",
+              )}
+              style={{ left: `calc(${s.dx * 100}% - 5px)`, top: `calc(${s.dy * 100}% - 5px)` }}
+              title={t("core.canvas.dragLink")}
+            />
+          ))}
+        </>
+      )}
+    </div>
+  )
+}, (prev, next) =>
+  prev.node === next.node &&
+  prev.isSelected === next.isSelected &&
+  prev.isEditing === next.isEditing &&
+  prev.actions === next.actions &&
+  (!prev.isEditing || prev.editText === next.editText),
+)
+
+
+
 export default function CanvasPage() {
   const { cid } = useParams()
   const navigate = useNavigate()
@@ -186,6 +433,25 @@ export default function CanvasPage() {
   const clipboardRef = useRef<{ nodes: CanvasNode[]; edges: CanvasEdge[] } | null>(null)
   const spaceDownRef = useRef(false)
   const boardRef = useRef<HTMLDivElement>(null)
+  /** 高频手势只保留最新一帧工作；mouseup 前会同步 flush，避免丢最后位置。 */
+  const frameRequestRef = useRef<number | null>(null)
+  const frameWorkRef = useRef<(() => void) | null>(null)
+  const wheelFrameRef = useRef<number | null>(null)
+  const wheelAccumulatorRef = useRef<WheelAccumulator>({
+    panX: 0,
+    panY: 0,
+    zoom: false,
+    anchorX: 0,
+    anchorY: 0,
+    factor: 1,
+  })
+  const marqueeRef = useRef<{ x0: number; y0: number; x1: number; y1: number } | null>(null)
+  const canvasActionsRef = useRef<CanvasActionsHandle["current"]>(null)
+  /** 每帧 nodes 更新时同步重建；边和标签只做 O(1) 查找。 */
+  const nodeMap = useMemo(() => new Map(nodes.map((node) => [node.id, node] as const)), [nodes])
+  const edgeMap = useMemo(() => new Map(edges.map((edge) => [edge.id, edge] as const)), [edges])
+  const selectedNode = selectedIds.length === 1 ? nodeMap.get(selectedIds[0]) ?? null : null
+  const selectedIdSet = useMemo(() => new Set(selectedIds), [selectedIds])
   /** 导航抽屉（全屏模式下收缩的全局导航，点击悬浮按钮展开）。 */
   const [navOpen, setNavOpen] = useState(false)
   const [drawerLibs, setDrawerLibs] = useState<{ libId: string; libName: string; canvases: { id: string; name: string }[] }[]>([])
@@ -233,6 +499,57 @@ export default function CanvasPage() {
     load()
   }, [load])
 
+  const scheduleFrame = useCallback((work: () => void) => {
+    frameWorkRef.current = work
+    if (frameRequestRef.current !== null) return
+    frameRequestRef.current = window.requestAnimationFrame(() => {
+      frameRequestRef.current = null
+      const pending = frameWorkRef.current
+      frameWorkRef.current = null
+      pending?.()
+    })
+  }, [])
+
+  const flushFrame = useCallback(() => {
+    if (frameRequestRef.current !== null) {
+      window.cancelAnimationFrame(frameRequestRef.current)
+      frameRequestRef.current = null
+    }
+    const pending = frameWorkRef.current
+    frameWorkRef.current = null
+    pending?.()
+  }, [])
+
+  const flushWheelFrame = useCallback(() => {
+    if (wheelFrameRef.current !== null) {
+      window.cancelAnimationFrame(wheelFrameRef.current)
+      wheelFrameRef.current = null
+    }
+    const acc = wheelAccumulatorRef.current
+    if (!acc.zoom && acc.panX === 0 && acc.panY === 0) return
+    wheelAccumulatorRef.current = { panX: 0, panY: 0, zoom: false, anchorX: 0, anchorY: 0, factor: 1 }
+    setView((v) => {
+      let zoom = v.zoom
+      let panX = v.panX
+      let panY = v.panY
+      if (acc.zoom && acc.factor !== 1) {
+        zoom = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, v.zoom * acc.factor))
+        const k = zoom / v.zoom
+        panX = acc.anchorX - (acc.anchorX - v.panX) * k
+        panY = acc.anchorY - (acc.anchorY - v.panY) * k
+      }
+      return { zoom, panX: panX + acc.panX, panY: panY + acc.panY }
+    })
+  }, [])
+
+  useEffect(() => () => {
+    if (frameRequestRef.current !== null) window.cancelAnimationFrame(frameRequestRef.current)
+    if (wheelFrameRef.current !== null) window.cancelAnimationFrame(wheelFrameRef.current)
+    frameRequestRef.current = null
+    frameWorkRef.current = null
+    wheelFrameRef.current = null
+    wheelAccumulatorRef.current = { panX: 0, panY: 0, zoom: false, anchorX: 0, anchorY: 0, factor: 1 }
+  }, [])
   // 导航抽屉数据：各库下的图表集合（用于快速切换；外部 .canvas 编辑模式不加载）
   useEffect(() => {
     if (isExternal) return
@@ -631,22 +948,26 @@ export default function CanvasPage() {
     const onWheel = (e: WheelEvent) => {
       e.preventDefault()
       const rect = board.getBoundingClientRect()
-      const px = e.clientX - rect.left
-      const py = e.clientY - rect.top
+      const acc = wheelAccumulatorRef.current
       if (e.ctrlKey || e.metaKey) {
-        zoomAt(px, py, e.deltaY < 0 ? 1.1 : 1 / 1.1)
+        acc.zoom = true
+        acc.factor *= e.deltaY < 0 ? 1.1 : 1 / 1.1
+        acc.anchorX = e.clientX - rect.left
+        acc.anchorY = e.clientY - rect.top
       } else {
-        setView((v) => ({
-          ...v,
-          panX: v.panX - (e.shiftKey ? e.deltaY : e.deltaX),
-          panY: v.panY - (e.shiftKey ? 0 : e.deltaY),
-        }))
+        acc.panX -= e.shiftKey ? e.deltaY : e.deltaX
+        acc.panY -= e.shiftKey ? 0 : e.deltaY
+      }
+      if (wheelFrameRef.current === null) {
+        wheelFrameRef.current = window.requestAnimationFrame(() => {
+          wheelFrameRef.current = null
+          flushWheelFrame()
+        })
       }
     }
     board.addEventListener("wheel", onWheel, { passive: false })
     return () => board.removeEventListener("wheel", onWheel)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
+  }, [flushWheelFrame])
 
   // 空格键：按住空格 + 左键拖拽平移画布
   useEffect(() => {
@@ -691,7 +1012,7 @@ export default function CanvasPage() {
       const ids = next
       const origins: Record<string, { x: number; y: number }> = {}
       for (const id of ids) {
-        const n = nodes.find((x) => x.id === id)
+        const n = nodeMap.get(id)
         if (n) origins[id] = { x: n.x, y: n.y }
       }
       setDragState({ startX: p.x, startY: p.y, ids, origins })
@@ -699,7 +1020,7 @@ export default function CanvasPage() {
       // 已选中：记录本次起点（供整体位移）
       const origins: Record<string, { x: number; y: number }> = {}
       for (const id of selectedIds) {
-        const n = nodes.find((x) => x.id === id)
+        const n = nodeMap.get(id)
         if (n) origins[id] = { x: n.x, y: n.y }
       }
       setDragState({ startX: p.x, startY: p.y, ids: selectedIds, origins })
@@ -723,10 +1044,60 @@ export default function CanvasPage() {
       startPan(e)
     } else if (e.button === 0) {
       const p = screenToBoard(e.clientX, e.clientY)
-      setMarquee({ x0: p.x, y0: p.y, x1: p.x, y1: p.y })
+      const nextMarquee = { x0: p.x, y0: p.y, x1: p.x, y1: p.y }
+      marqueeRef.current = nextMarquee
+      setMarquee(nextMarquee)
       setSelectedEdgeId(null)
       if (!e.shiftKey) setSelectedIds([])
     }
+  }
+
+  function applyResizePoint(
+    drag: { id: string; dir: ResizeDir; startX: number; startY: number; orig: { x: number; y: number; width: number; height: number } },
+    point: { x: number; y: number },
+  ) {
+    const dx = point.x - drag.startX
+    const dy = point.y - drag.startY
+    const dir = drag.dir
+    setNodes((ns) =>
+      ns.map((n) => {
+        if (n.id !== drag.id) return n
+        const o = drag.orig
+        let x = o.x
+        let y = o.y
+        let width = o.width
+        let height = o.height
+        if (dir.includes("e")) width = Math.max(MIN_NODE_W, o.width + dx)
+        if (dir.includes("s")) height = Math.max(MIN_NODE_H, o.height + dy)
+        if (dir.includes("w")) {
+          const w = Math.max(MIN_NODE_W, o.width - dx)
+          x = o.x + (o.width - w)
+          width = w
+        }
+        if (dir.includes("n")) {
+          const h = Math.max(MIN_NODE_H, o.height - dy)
+          y = o.y + (o.height - h)
+          height = h
+        }
+        return { ...n, x, y, width, height }
+      }),
+    )
+  }
+
+  function applyDragPoint(
+    drag: { startX: number; startY: number; origins: Record<string, { x: number; y: number }> },
+    point: { x: number; y: number },
+  ) {
+    const dx = point.x - drag.startX
+    const dy = point.y - drag.startY
+    dragMovedRef.current = dragMovedRef.current || dx !== 0 || dy !== 0
+    setNodes((ns) =>
+      ns.map((n) => {
+        const o = drag.origins[n.id]
+        if (!o) return n
+        return { ...n, x: Math.max(-BOARD_SIZE / 2, o.x + dx), y: Math.max(-BOARD_SIZE / 2, o.y + dy) }
+      }),
+    )
   }
 
   function onBoardMouseMove(e: React.MouseEvent) {
@@ -735,26 +1106,34 @@ export default function CanvasPage() {
     if (rp) {
       if (!rp.moved && Math.hypot(e.clientX - rp.startX, e.clientY - rp.startY) > 4) rp.moved = true
       if (rp.moved) {
-        setView((v) => ({
-          ...v,
-          panX: rp.startPanX + (e.clientX - rp.startX),
-          panY: rp.startPanY + (e.clientY - rp.startY),
-        }))
+        const clientX = e.clientX
+        const clientY = e.clientY
+        scheduleFrame(() => {
+          setView((v) => ({
+            ...v,
+            panX: rp.startPanX + (clientX - rp.startX),
+            panY: rp.startPanY + (clientY - rp.startY),
+          }))
+        })
       }
       return
     }
     if (panning) {
-      setView((v) => ({
-        ...v,
-        panX: panning.startPanX + (e.clientX - panning.startX),
-        panY: panning.startPanY + (e.clientY - panning.startY),
-      }))
+      const clientX = e.clientX
+      const clientY = e.clientY
+      scheduleFrame(() => {
+        setView((v) => ({
+          ...v,
+          panX: panning.startPanX + (clientX - panning.startX),
+          panY: panning.startPanY + (clientY - panning.startY),
+        }))
+      })
       return
     }
     const p = screenToBoard(e.clientX, e.clientY)
     // 边中点手柄：向外拖 = 创建连线，向内拖 = 单向缩放（Obsidian 同点双功能）
     if (pendingHandle) {
-      const hn = nodes.find((n) => n.id === pendingHandle.id)
+      const hn = nodeMap.get(pendingHandle.id)
       if (!hn) {
         setPendingHandle(null)
         return
@@ -762,7 +1141,7 @@ export default function CanvasPage() {
       const dx = p.x - pendingHandle.startX
       const dy = p.y - pendingHandle.startY
       if (Math.hypot(dx, dy) < 4) return
-      const mid = centerOf(hn, pendingHandle.side)
+      const mid = centerOfNode(hn, pendingHandle.side)
       // 位移方向与「节点中心→边中点」同向 = 向外
       const outward = (mid.x - hn.x - hn.width / 2) * dx + (mid.y - hn.y - hn.height / 2) * dy
       if (outward > 0) {
@@ -791,68 +1170,55 @@ export default function CanvasPage() {
         pushHistory()
         attachDragRef.current = { edgeId: ap.edgeId }
       }
-      const edge = edges.find((x) => x.id === ap.edgeId)
+      const edge = edgeMap.get(ap.edgeId)
       if (edge) {
-        const na = nodes.find((n) => n.id === edge.fromNode)
-        const nb = nodes.find((n) => n.id === edge.toNode)
+        const na = nodeMap.get(edge.fromNode)
+        const nb = nodeMap.get(edge.toNode)
         if (na && nb) {
-          const da = Math.hypot(p.x - (na.x + na.width / 2), p.y - (na.y + na.height / 2))
-          const db = Math.hypot(p.x - (nb.x + nb.width / 2), p.y - (nb.y + nb.height / 2))
-          if (da <= db) updateEdge(edge.id, { fromSide: sideOfNode(na, p) })
-          else updateEdge(edge.id, { toSide: sideOfNode(nb, p) })
+          scheduleFrame(() => {
+            const da = Math.hypot(p.x - (na.x + na.width / 2), p.y - (na.y + na.height / 2))
+            const db = Math.hypot(p.x - (nb.x + nb.width / 2), p.y - (nb.y + nb.height / 2))
+            if (da <= db) updateEdge(edge.id, { fromSide: sideOfNode(na, p) })
+            else updateEdge(edge.id, { toSide: sideOfNode(nb, p) })
+          })
         }
       }
       return
     }
     if (resizing) {
-      const dx = p.x - resizing.startX
-      const dy = p.y - resizing.startY
-      const dir = resizing.dir
-      setNodes((ns) =>
-        ns.map((n) => {
-          if (n.id !== resizing.id) return n
-          const o = resizing.orig
-          let x = o.x
-          let y = o.y
-          let width = o.width
-          let height = o.height
-          if (dir.includes("e")) width = Math.max(MIN_NODE_W, o.width + dx)
-          if (dir.includes("s")) height = Math.max(MIN_NODE_H, o.height + dy)
-          if (dir.includes("w")) {
-            const w = Math.max(MIN_NODE_W, o.width - dx)
-            x = o.x + (o.width - w)
-            width = w
-          }
-          if (dir.includes("n")) {
-            const h = Math.max(MIN_NODE_H, o.height - dy)
-            y = o.y + (o.height - h)
-            height = h
-          }
-          return { ...n, x, y, width, height }
-        }),
-      )
+      scheduleFrame(() => applyResizePoint(resizing, p))
       return
     }
     if (dragState) {
-      const dx = p.x - dragState.startX
-      const dy = p.y - dragState.startY
-      if (dx !== 0 || dy !== 0) dragMovedRef.current = true
-      setNodes((ns) =>
-        ns.map((n) => {
-          const o = dragState.origins[n.id]
-          if (!o) return n
-          return { ...n, x: Math.max(-BOARD_SIZE / 2, o.x + dx), y: Math.max(-BOARD_SIZE / 2, o.y + dy) }
-        }),
-      )
-    } else if (marquee) {
-      setMarquee((m) => (m ? { ...m, x1: p.x, y1: p.y } : m))
+      scheduleFrame(() => applyDragPoint(dragState, p))
+      return
+    }
+    if (marqueeRef.current) {
+      marqueeRef.current = { ...marqueeRef.current, x1: p.x, y1: p.y }
+      const nextMarquee = marqueeRef.current
+      scheduleFrame(() => {
+        setMarquee(nextMarquee)
+        if (linking) setLinkPos(p)
+      })
+      return
     }
     if (linking) {
-      setLinkPos(p)
+      scheduleFrame(() => setLinkPos(p))
     }
   }
 
-  function onBoardMouseUp() {
+  function onBoardMouseUp(e?: React.MouseEvent) {
+    // mouseleave 也应结束手势，但不能把离开点当作最终拖拽坐标。
+    if (e?.type === "mouseup") {
+      const p = screenToBoard(e.clientX, e.clientY)
+      if (resizing) scheduleFrame(() => applyResizePoint(resizing, p))
+      if (dragState) scheduleFrame(() => applyDragPoint(dragState, p))
+      if (marqueeRef.current) marqueeRef.current = { ...marqueeRef.current, x1: p.x, y1: p.y }
+    }
+    // 把 rAF 中最后一帧同步落下，再结束手势/写 dirty，保证最终位置与撤销前的数据一致。
+    flushFrame()
+    flushWheelFrame()
+
     // 右键释放：仅结束手势；菜单改由 contextmenu 事件触发（避免遮罩自关）
     if (rightPressRef.current) {
       const rp = rightPressRef.current
@@ -879,9 +1245,10 @@ export default function CanvasPage() {
       setDragState(null)
       dragMovedRef.current = false
     }
-    if (marquee) {
+    const finalMarquee = marqueeRef.current
+    if (finalMarquee) {
       // 框选结算：与矩形相交的节点
-      const m = marquee
+      const m = finalMarquee
       const minX = Math.min(m.x0, m.x1)
       const maxX = Math.max(m.x0, m.x1)
       const minY = Math.min(m.y0, m.y1)
@@ -890,6 +1257,7 @@ export default function CanvasPage() {
         .filter((n) => n.x < maxX && n.x + n.width > minX && n.y < maxY && n.y + n.height > minY)
         .map((n) => n.id)
       setSelectedIds((s) => (hit.length ? (s.length ? [...new Set([...s, ...hit])] : hit) : s))
+      marqueeRef.current = null
       setMarquee(null)
     }
     setLinking(null)
@@ -951,8 +1319,8 @@ export default function CanvasPage() {
     if (linking && linking.fromId !== targetId) {
       pushHistory()
       // 补全 toSide：按两节点中心方位推断目标附着边，保证箭头终点落在目标节点边缘上
-      const na = nodes.find((n) => n.id === linking.fromId)
-      const nb = nodes.find((n) => n.id === targetId)
+      const na = nodeMap.get(linking.fromId)
+      const nb = nodeMap.get(targetId)
       const toSide = na && nb ? sideOfNode(nb, { x: na.x + na.width / 2, y: na.y + na.height / 2 }) : undefined
       setEdges((es) => [
         ...es,
@@ -1011,8 +1379,31 @@ export default function CanvasPage() {
     setEditingId(null)
   }
 
-  const nodeById = (id: string) => nodes.find((n) => n.id === id)
-  const selectedEdge = selectedEdgeId ? edges.find((e) => e.id === selectedEdgeId) ?? null : null
+  // memo 节点/边只持有稳定 ref；ref.current 每帧更新到最新闭包，避免旧 state 回调。
+  canvasActionsRef.current = {
+    onNodeMouseDown,
+    endLinkOn,
+    removeNode,
+    startEdit: (node) => void startEdit(node),
+    commitEdit,
+    changeEditText: (value) => {
+      setEditText(value)
+      setDirtySync(true)
+    },
+    startResize,
+    beginHandle: (e, node, side) => {
+      e.stopPropagation()
+      const p = screenToBoard(e.clientX, e.clientY)
+      setPendingHandle({ id: node.id, side, startX: p.x, startY: p.y })
+    },
+    selectEdgeAt: (edge, clientX, clientY) => {
+      selectEdge(edge)
+      const bp = screenToBoard(clientX, clientY)
+      attachPressRef.current = { edgeId: edge.id, startX: bp.x, startY: bp.y }
+    },
+  }
+
+  const selectedEdge = selectedEdgeId ? edgeMap.get(selectedEdgeId) ?? null : null
 
   /** 导出为 Obsidian 原生 .canvas（JSON Canvas 顶层 nodes/edges，无 .mpf 包装）。 */
   function exportCanvasFile() {
@@ -1026,10 +1417,6 @@ export default function CanvasPage() {
     a.click()
     a.remove()
     URL.revokeObjectURL(url)
-  }
-  const centerOf = (node: CanvasNode, side?: string) => {
-    const s = side ? SIDES.find((x) => x.key === side) : undefined
-    return { x: node.x + node.width * (s?.dx ?? 0.5), y: node.y + node.height * (s?.dy ?? 0.5) }
   }
 
   if (loadError) {
@@ -1216,51 +1603,25 @@ export default function CanvasPage() {
         >
           {/* 连线层 */}
           <svg className="pointer-events-none absolute inset-0" width={BOARD_SIZE} height={BOARD_SIZE}>
-            {edges.map((e) => {
-              const a = nodeById(e.fromNode)
-              const b = nodeById(e.toNode)
-              if (!a || !b) return null
-              // 附着边缺失时（旧数据/直接构造的边）按对方中心方位推断，保证端点始终在边缘上
-              const aCenter = { x: a.x + a.width / 2, y: a.y + a.height / 2 }
-              const bCenter = { x: b.x + b.width / 2, y: b.y + b.height / 2 }
-              const fromSide = e.fromSide ?? sideOfNode(a, bCenter)
-              const toSide = e.toSide ?? sideOfNode(b, aCenter)
-              const p1 = centerOf(a, fromSide)
-              const p2 = centerOf(b, toSide)
-              const color = resolveColor(e.color) ?? "#94a3b8"
-              const selected = selectedEdgeId === e.id
-              const d = edgePath(p1, p2, e.styleAttributes?.pathfindingMethod)
-              // JSON Canvas 默认：fromEnd=none、toEnd=arrow；箭头垂直于卡片边沿、
-              // 尖端落在边缘上、主体在节点外侧（指向内侧会被卡片背景遮挡而不可见）
-              const fromEnd = e.fromEnd === "arrow"
-              const toEnd = e.toEnd === "arrow" || e.toEnd == null
-              const toAngle = sideAngle(toSide) + Math.PI
-              const fromAngle = sideAngle(fromSide) + Math.PI
+            {edges.map((edge) => {
+              const fromNode = nodeMap.get(edge.fromNode)
+              const toNode = nodeMap.get(edge.toNode)
+              if (!fromNode || !toNode) return null
               return (
-                <g key={e.id}>
-                  {/* 连线路径：smooth 曲线 / straight 直线 / square 直角折线（Obsidian pathfindingMethod） */}
-                  <path
-                    d={d}
-                    fill="none"
-                    stroke={color}
-                    strokeWidth={selected ? 3 : 1.5}
-                    style={{ pointerEvents: "stroke", cursor: "pointer" }}
-                    onMouseDown={(ev) => {
-                      ev.stopPropagation()
-                      selectEdge(e)
-                      const bp = screenToBoard(ev.clientX, ev.clientY)
-                      attachPressRef.current = { edgeId: e.id, startX: bp.x, startY: bp.y }
-                    }}
-                  />
-                  {toEnd && <polygon points={arrowPoints(p2.x, p2.y, toAngle)} fill={color} className="pointer-events-none" />}
-                  {fromEnd && <polygon points={arrowPoints(p1.x, p1.y, fromAngle)} fill={color} className="pointer-events-none" />}
-                </g>
+                <CanvasEdgeView
+                  key={edge.id}
+                  edge={edge}
+                  fromNode={fromNode}
+                  toNode={toNode}
+                  selected={selectedEdgeId === edge.id}
+                  actions={canvasActionsRef}
+                />
               )
             })}
             {linking && linkPos && (() => {
-              const a = nodeById(linking.fromId)
-              if (!a) return null
-              const p1 = centerOf(a, linking.fromSide)
+              const fromNode = nodeMap.get(linking.fromId)
+              if (!fromNode) return null
+              const p1 = centerOfNode(fromNode, linking.fromSide)
               return (
                 <path
                   d={`M ${p1.x} ${p1.y} C ${p1.x + (linkPos.x - p1.x) / 2} ${p1.y}, ${linkPos.x - (linkPos.x - p1.x) / 2} ${linkPos.y}, ${linkPos.x} ${linkPos.y}`}
@@ -1274,162 +1635,30 @@ export default function CanvasPage() {
           </svg>
 
           {/* 边 label（显示在连线中点上方） */}
-          {edges.map((e) => {
-            const a = nodeById(e.fromNode)
-            const b = nodeById(e.toNode)
-            if (!a || !b || !e.label) return null
-            const aCenter = { x: a.x + a.width / 2, y: a.y + a.height / 2 }
-            const bCenter = { x: b.x + b.width / 2, y: b.y + b.height / 2 }
-            const fromSide = e.fromSide ?? sideOfNode(a, bCenter)
-            const toSide = e.toSide ?? sideOfNode(b, aCenter)
-            const p1 = centerOf(a, fromSide)
-            const p2 = centerOf(b, toSide)
+          {edges.map((edge) => {
+            const fromNode = nodeMap.get(edge.fromNode)
+            const toNode = nodeMap.get(edge.toNode)
+            if (!fromNode || !toNode || !edge.label) return null
             return (
-              <div
-                key={`${e.id}-label`}
-                className="pointer-events-none absolute z-10 -translate-x-1/2 -translate-y-1/2 rounded bg-background px-1.5 py-0.5 text-[10px] text-muted-foreground shadow-sm"
-                style={{ left: (p1.x + p2.x) / 2, top: (p1.y + p2.y) / 2 }}
-              >
-                {e.label}
-              </div>
+              <CanvasEdgeLabelView
+                key={`${edge.id}-label`}
+                edge={edge}
+                fromNode={fromNode}
+                toNode={toNode}
+              />
             )
           })}
-
           {/* 节点层 */}
-          {nodes.map((node) => {
-            const isEditing = editingId === node.id
-            const isSelected = selectedIds.includes(node.id)
-            return (
-              <div
-                key={node.id}
-                data-node
-                onMouseDown={(e) => onNodeMouseDown(e, node)}
-                onMouseUp={() => endLinkOn(node.id)}
-                className={cn(
-                  "group absolute cursor-grab p-2 active:cursor-grabbing",
-                  // Obsidian：文本节点默认无边框（hover 显示淡边框），文件/链接为带边框卡片，分组为带虚线边界的半透明圆角块
-                  node.type === "text" && "rounded-md border border-transparent bg-card shadow-sm transition-colors hover:border-border",
-                  (node.type === "file" || node.type === "link") && "rounded-md border bg-card shadow-sm",
-                  node.type === "group" && cn("rounded-lg border border-dashed", node.color ? "border-foreground/60" : "border-foreground/25"),
-                  isSelected && "ring-2 ring-primary",
-                )}
-                style={{
-                  left: node.x,
-                  top: node.y,
-                  width: node.width,
-                  height: node.height,
-                  borderColor: node.color || undefined,
-                  background: node.type === "group"
-                    ? `${resolveColor(node.color) ?? "rgba(100,116,139,0.6)"}1f`
-                    : undefined,
-                }}
-              >
-                {/* 删除 */}
-                <button
-                  onMouseDown={(e) => e.stopPropagation()}
-                  onClick={() => removeNode(node.id)}
-                  className={cn(
-                    "absolute -right-2 -top-2 z-10 rounded-full bg-background p-0.5 text-muted-foreground opacity-0 shadow hover:text-destructive group-hover:opacity-100 hover:opacity-100",
-                    isSelected && "opacity-100",
-                  )}
-                  title={t("core.canvas.deleteNode")}
-                >
-                  <Trash2 className="size-3" />
-                </button>
-
-                {node.type === "text" ? (
-                  isEditing ? (
-                    <textarea
-                      autoFocus
-                      value={editText}
-                      onChange={(e) => {
-                        setEditText(e.target.value)
-                        // 输入即视为有修改：刷新/关闭/浏览器后退时 beforeunload 与 popstate 兜底才能生效
-                        setDirtySync(true)
-                      }}
-                      onBlur={commitEdit}
-                      onMouseDown={(e) => e.stopPropagation()}
-                      className="h-full w-full resize-none bg-transparent text-xs outline-none"
-                    />
-                  ) : (
-                    <div
-                      onDoubleClick={() => startEdit(node)}
-                      className="markdown-body canvas-node-md h-full w-full overflow-auto text-xs"
-                      style={{ textAlign: node.styleAttributes?.textAlign }}
-                    >
-                      {node.text ? (
-                        <ReactMarkdown remarkPlugins={[remarkGfm]}>{node.text}</ReactMarkdown>
-                      ) : (
-                        <span className="text-muted-foreground">{t("core.canvas.empty")}</span>
-                      )}
-                    </div>
-                  )
-                ) : node.type === "file" ? (
-                  <div className="flex h-full w-full items-center gap-1.5 text-xs text-muted-foreground" title={node.file}>
-                    <FileText className="size-3.5 shrink-0 text-primary" />
-                    <span className="truncate">{node.file?.split("/").pop() || node.file}</span>
-                  </div>
-                ) : node.type === "link" ? (
-                  <a
-                    href={node.url}
-                    target="_blank"
-                    rel="noreferrer"
-                    onMouseDown={(e) => e.stopPropagation()}
-                    className="flex h-full w-full items-center gap-1.5 text-xs text-primary hover:underline"
-                  >
-                    <Link2 className="size-3.5 shrink-0" />
-                    <span className="truncate">{node.label || node.url}</span>
-                  </a>
-                ) : (
-                  // Obsidian 分组：半透明圆角块，标签在顶部居中，无内容区
-                  <div className="absolute inset-x-2 top-2 text-center text-xs font-medium text-foreground/70">
-                    {node.label || t("core.canvas.group")}
-                  </div>
-                )}
-
-                {/* 尺寸调整手柄（hover/选中节点显示四角；Obsidian：无需先点击即可拖拽调整） */}
-                {!isEditing && (
-                  <>
-                    {RESIZE_DIRS.map((dir) => (
-                      <div
-                        key={dir}
-                        onMouseDown={(e) => startResize(e, node, dir)}
-                        className={cn(
-                          "absolute z-20 size-2.5 rounded-full border border-primary bg-background opacity-0 shadow-sm transition-opacity group-hover:opacity-100 hover:scale-125",
-                          isSelected && "opacity-100",
-                        )}
-                        style={RESIZE_STYLE[dir].style}
-                        title={t("core.canvas.resize")}
-                      />
-                    ))}
-                  </>
-                )}
-
-                {/* 连接点 / 边中点手柄（向外拖=连线，向内拖=单向缩放） */}
-                {!isEditing && (
-                  <>
-                    {SIDES.map((s) => (
-                      <div
-                        key={s.key}
-                        onMouseDown={(e) => {
-                          e.stopPropagation()
-                          const p = screenToBoard(e.clientX, e.clientY)
-                          setPendingHandle({ id: node.id, side: s.key, startX: p.x, startY: p.y })
-                        }}
-                        className={cn(
-                          "absolute z-10 size-2.5 rounded-full border border-primary bg-background opacity-0 transition-opacity group-hover:opacity-100",
-                          isSelected && "opacity-100",
-                        )}
-                        style={{ left: `calc(${s.dx * 100}% - 5px)`, top: `calc(${s.dy * 100}% - 5px)` }}
-                        title={t("core.canvas.dragLink")}
-                      />
-                    ))}
-                  </>
-                )}
-              </div>
-            )
-          })}
-
+          {nodes.map((node) => (
+            <CanvasNodeView
+              key={node.id}
+              node={node}
+              isSelected={selectedIdSet.has(node.id)}
+              isEditing={editingId === node.id}
+              editText={editText}
+              actions={canvasActionsRef}
+            />
+          ))}
           {/* 框选矩形 */}
           {marquee && (
             <div
@@ -1457,7 +1686,7 @@ export default function CanvasPage() {
             onMouseDown={(e) => e.stopPropagation()}
           >
             {Object.entries(PRESET_COLORS).map(([k, v]) => {
-              const active = selectedIds.length === 1 && nodes.find((n) => n.id === selectedIds[0])?.color === k
+              const active = selectedNode?.color === k
               return (
                 <button
                   key={k}
@@ -1475,14 +1704,14 @@ export default function CanvasPage() {
               onClick={() => applyNodeColor(undefined)}
               className={cn(
                 "size-4 rounded-full border border-dashed border-muted-foreground/60",
-                selectedIds.length === 1 && !nodes.find((n) => n.id === selectedIds[0])?.color && "ring-2 ring-primary ring-offset-1",
+                selectedNode && !selectedNode.color && "ring-2 ring-primary ring-offset-1",
               )}
               title={t("core.canvas.clearColor")}
             />
             {selectedIds.length === 1 &&
-              nodes.find((n) => n.id === selectedIds[0])?.type === "group" &&
+              selectedNode?.type === "group" &&
               (() => {
-                const g = nodes.find((n) => n.id === selectedIds[0])!
+                const g = selectedNode!
                 return (
                   <>
                     <span className="mx-1 h-4 w-px bg-border" />
@@ -1497,9 +1726,9 @@ export default function CanvasPage() {
                 )
               })()}
             {selectedIds.length === 1 &&
-              nodes.find((n) => n.id === selectedIds[0])?.type === "text" &&
+              selectedNode?.type === "text" &&
               (() => {
-                const tn = nodes.find((n) => n.id === selectedIds[0])!
+                const tn = selectedNode!
                 const align = tn.styleAttributes?.textAlign ?? "left"
                 return (
                   <>
