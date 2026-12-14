@@ -1099,7 +1099,9 @@ function SectionBody({
         </p>
       ) : (
         section.blocks.map((block) => (
-          <BlockRenderer key={`${epoch}:${block.id}`} block={block} collectionId={cid} sectionId={section.id} />
+          <div key={`${epoch}:${block.id}`} className="[content-visibility:auto] [contain-intrinsic-size:auto_240px]">
+            <BlockRenderer block={block} collectionId={cid} sectionId={section.id} />
+          </div>
         ))
       )}
     </div>
