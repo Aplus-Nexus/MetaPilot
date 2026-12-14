@@ -118,6 +118,21 @@ def _folders(lib: dict) -> list:
     return folders
 
 
+def _section_count(folder: dict) -> int:
+    """集合内全部小节的轻量计数；结构异常时按可用部分计数，不抛错。"""
+    docs = folder.get("documents")
+    if not isinstance(docs, list):
+        return 0
+    total = 0
+    for doc in docs:
+        if not isinstance(doc, dict):
+            continue
+        sections = doc.get("sections")
+        if isinstance(sections, list):
+            total += sum(1 for sec in sections if isinstance(sec, dict))
+    return total
+
+
 def _first_section_id(folder: dict) -> Optional[str]:
     """集合内首个有内容的小节 id（库摘要用，供前端「阅读」直达 /learn）。
 
@@ -511,6 +526,8 @@ class LibraryStore:
                     # 首个有内容的小节：前端据此提供「阅读」直达入口（/learn 需 sectionId），
                     # 避免为拿一个 id 而拉取整份集合详情
                     "firstSectionId": _first_section_id(f),
+                    "sectionCount": _section_count(f),
+                    "sectionCount": _section_count(f),
                 }
                 for f in _folders(lib)
             ],
@@ -560,7 +577,10 @@ class LibraryStore:
             folders = it.get("folders")
             if not isinstance(folders, list) or not folders:
                 continue
-            if all(isinstance(f, dict) and "firstSectionId" in f for f in folders):
+            if all(
+                isinstance(f, dict) and "firstSectionId" in f and "sectionCount" in f
+                for f in folders
+            ):
                 continue  # 已是新格式，无需回填
             try:
                 lib = self._load_lib(it["id"])

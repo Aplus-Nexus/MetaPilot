@@ -82,3 +82,13 @@ def test_malformed_documents_do_not_break_library_list():
     assert _first_section_id({"documents": [{"sections": "bad"}]}) is None
     assert _first_section_id({"documents": ["bad-doc", {"sections": [{"no_id": 1}]}]}) is None
     assert _first_section_id({}) is None
+
+
+def test_library_summary_reports_section_count_for_home_without_folder_n_plus_one():
+    lib = client.post("/api/libraries", json={"name": "首页摘要"}).json()
+    col = client.post(f"/api/libraries/{lib['id']}/folders", json={"name": "课程", "kind": "course"}).json()
+    for doc_index in range(2):
+        doc = client.post(f"/api/folders/{col['id']}/documents", json={"name": f"文档{doc_index}"}).json()
+        for sec_index in range(doc_index + 1):
+            client.post(f"/api/documents/{doc['id']}/sections", json={"name": f"小节{sec_index}"})
+    assert _summary_of(lib["id"], col["id"])["sectionCount"] == 3

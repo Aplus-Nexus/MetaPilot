@@ -12,7 +12,7 @@ import {
 } from "lucide-react"
 
 import { useT } from "@/i18n"
-import { api, type FolderKindMeta, type LibraryMeta, type Progress, type StatsSummary } from "@/lib/api"
+import { type FolderKindMeta, type LibraryMeta, type Progress, type StatsSummary } from "@/lib/api"
 import { cn } from "@/lib/utils"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
@@ -121,28 +121,21 @@ function useCourseProgressMap(collections: CollectionRef[], enabled: boolean) {
   }, [enabled])
 
   useEffect(() => {
-    if (!enabled || collections.length === 0) return
-    let cancelled = false
-    void Promise.all(
-      collections.map(async (c) => {
-        try {
-          const f = await api.getFolder(c.folder.id)
-          const total = f.documents.reduce((n, d) => n + d.sections.length, 0)
-          const completed = (progressMap[c.folder.id]?.completedSections ?? []).filter((id) =>
-            f.documents.some((d) => d.sections.some((s) => s.id === id)),
-          ).length
-          return [c.folder.id, { total, completed }] as const
-        } catch {
-          return [c.folder.id, { total: 0, completed: 0 }] as const
-        }
-      }),
-    ).then((pairs) => {
-      if (cancelled) return
-      setDone(Object.fromEntries(pairs))
-    })
-    return () => {
-      cancelled = true
+    if (!enabled || collections.length === 0) {
+      setDone({})
+      return
     }
+    // sectionCount 随 /api/libraries 摘要一次返回；进度也在已有 allProgress 中。
+    // 这里不再对每个集合 GET 完整 folder（首页请求数从 10+N 降为常数级）。
+    const pairs = collections.map((c) => {
+      const total = Math.max(0, Number(c.folder.sectionCount ?? 0))
+      const completed = Math.min(
+        (progressMap[c.folder.id]?.completedSections ?? []).length,
+        total,
+      )
+      return [c.folder.id, { total, completed }] as const
+    })
+    setDone(Object.fromEntries(pairs))
   }, [collections, progressMap, enabled])
 
   return { done, progressMap }
