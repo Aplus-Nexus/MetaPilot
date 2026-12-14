@@ -48,3 +48,22 @@ def test_cross_library_move_never_deletes_source_before_target_is_durable(monkey
 
     source_after = store.get_library(source["id"])
     assert any(f["id"] == folder["id"] for f in source_after["folders"]),         "目标库尚未确认落盘时不得删除源库中的集合"
+
+
+def test_entity_locator_loads_only_owning_library(monkeypatch):
+    root = Path(tempfile.mkdtemp(prefix="metapilot_entity_index_"))
+    store = LibraryStore(root)
+    libraries = [store.create_library(f"库{i}") for i in range(20)]
+    target_folder = store.create_folder(libraries[-1]["id"], {"name": "目标课程", "kind": "course"})
+
+    store.get_library(libraries[-1]["id"])
+    calls = {"load": 0}
+    original_load = store._load_lib
+
+    def counted_load(lid):
+        calls["load"] += 1
+        return original_load(lid)
+
+    monkeypatch.setattr(store, "_load_lib", counted_load)
+    store.update_folder(target_folder["id"], {"name": "改名后的课程"})
+    assert calls["load"] <= 2, f"应只读取所属库，实际读取 {calls['load']} 个库"

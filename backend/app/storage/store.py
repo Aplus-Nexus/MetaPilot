@@ -342,6 +342,9 @@ class LibraryStore:
         self._cache_lock = threading.Lock()
         self._content_version_cache: tuple[float, str] | None = None
         self._content_version_lock = threading.Lock()
+        # 实体 id -> 所属库。避免每次单对象编辑都扫描并深拷贝所有库。
+        self._entity_library: dict[tuple[str, str], str] = {}
+        self._entity_lock = threading.RLock()
         if not self.index_path.exists():
             with self.lock:
                 if not self.index_path.exists():
@@ -476,6 +479,7 @@ class LibraryStore:
             "updatedAt": meta.get("updatedAt") or now_iso(),
             "folders": parsed["content"].get("folders") or parsed["content"].get("collections") or [],
         }
+        self._index_library_entities(lid, lib)
         with self._cache_lock:
             self._lib_cache[lid] = (fingerprint, mpf_path, lib)
             # dict 保序 → 最旧插入的在前；超上限时按插入顺序淘汰（近似 LRU）
@@ -524,6 +528,7 @@ class LibraryStore:
         # 写入后立即失效缓存，保证「改完内容立刻读到新内容」（否则同请求内的后续读取会拿到旧树）
         self._invalidate_lib_cache(lib["id"])
         self._refresh_index_item(lib)
+        self._index_library_entities(lib["id"], lib)
         self.invalidate_content_version_cache()
 
     def _make_index_entry(self, lib: dict) -> dict:
@@ -756,7 +761,7 @@ class LibraryStore:
 
     def update_folder(self, fid: str, data: dict) -> dict:
         with self.lock:
-            for lib in self._iter_all_libs():
+            for lib in self._iter_libs_for("folder", fid):
                 fld = find_folder(lib, fid)
                 if fld is None:
                     continue
@@ -788,7 +793,7 @@ class LibraryStore:
 
     def delete_folder(self, fid: str) -> None:
         with self.lock:
-            for lib in self._iter_all_libs():
+            for lib in self._iter_libs_for("folder", fid):
                 folders = lib.setdefault("folders", [])
                 for i, fld in enumerate(folders):
                     if fld["id"] == fid:
@@ -801,7 +806,7 @@ class LibraryStore:
 
     def get_folder_any(self, fid: str) -> dict:
         """统一获取文件夹：顶层返回全量；嵌套返回其基本信息。"""
-        for lib in self._iter_all_libs():
+        for lib in self._iter_libs_for("folder", fid):
             fld = find_folder(lib, fid)
             if fld is not None:
                 return fld
@@ -814,18 +819,107 @@ class LibraryStore:
 
     def update_folder_any(self, fid: str, data: dict) -> dict:
         """统一更新：顶层或嵌套文件夹（先顶层后嵌套）。"""
-        for lib in self._iter_all_libs():
+        for lib in self._iter_libs_for("folder", fid):
             if find_folder(lib, fid) is not None:
                 return self.update_folder(fid, data)
         return self.update_subfolder(fid, data)
 
     def delete_folder_any(self, fid: str) -> None:
         """统一删除：顶层或嵌套文件夹（先顶层后嵌套）。"""
-        for lib in self._iter_all_libs():
+        for lib in self._iter_libs_for("folder", fid):
             if find_folder(lib, fid) is not None:
                 self.delete_folder(fid)
                 return
         self.delete_subfolder(fid)
+
+    def _index_library_entities(self, lid: str, lib: dict) -> None:
+        """重建单个库的实体→库索引（folder/document/section/block）。"""
+        entries: dict[tuple[str, str], str] = {}
+
+        def add(kind: str, entity_id: str) -> None:
+            if entity_id:
+                entries[(kind, str(entity_id))] = lid
+
+        def walk_folder(folder: dict) -> None:
+            add("folder", folder.get("id", ""))
+            for doc in folder.get("documents", []) or []:
+                if not isinstance(doc, dict):
+                    continue
+                add("document", doc.get("id", ""))
+                for sec in doc.get("sections", []) or []:
+                    if not isinstance(sec, dict):
+                        continue
+                    add("section", sec.get("id", ""))
+                    for block in sec.get("blocks", []) or []:
+                        if isinstance(block, dict):
+                            add("block", block.get("id", ""))
+            for child in folder.get("folders", []) or []:
+                if isinstance(child, dict):
+                    walk_folder(child)
+
+        for folder in _folders(lib):
+            if isinstance(folder, dict):
+                walk_folder(folder)
+        with self._entity_lock:
+            self._entity_library = {
+                key: value for key, value in self._entity_library.items()
+                if value != lid
+            }
+            self._entity_library.update(entries)
+
+    def _entity_in_library(self, kind: str, entity_id: str, lib: dict) -> bool:
+        if kind == "folder":
+            if find_folder(lib, entity_id) is not None:
+                return True
+
+            def has_child(folder: dict) -> bool:
+                for child in folder.get("folders", []) or []:
+                    if not isinstance(child, dict):
+                        continue
+                    if child.get("id") == entity_id or has_child(child):
+                        return True
+                return False
+
+            return any(has_child(f) for f in _folders(lib) if isinstance(f, dict))
+        if kind == "document":
+            _, doc = find_document(lib, entity_id)
+            return doc is not None
+        if kind == "section":
+            _, _, sec = find_section(lib, entity_id)
+            return sec is not None
+        if kind == "block":
+            _, _, _, block = find_block(lib, entity_id)
+            return block is not None
+        return False
+
+    def _library_for_entity(self, kind: str, entity_id: str) -> Optional[dict]:
+        """只加载实体所属库；索引缺失时回退一次全库扫描并自动修复。"""
+        if not entity_id:
+            return None
+        with self._entity_lock:
+            lid = self._entity_library.get((kind, entity_id))
+        if lid:
+            try:
+                lib = self._load_lib(lid)
+                if self._entity_in_library(kind, entity_id, lib):
+                    return lib
+            except (KeyError, OSError, ValueError):
+                pass
+        for it in self._load_index():
+            try:
+                lib = self._load_lib(it["id"])
+            except (KeyError, OSError, ValueError):
+                continue
+            if self._entity_in_library(kind, entity_id, lib):
+                with self._entity_lock:
+                    self._entity_library[(kind, entity_id)] = lib["id"]
+                return lib
+        return None
+
+    def _iter_libs_for(self, kind: str, entity_id: str):
+        lib = self._library_for_entity(kind, entity_id)
+        if lib is not None:
+            yield lib
 
     def _iter_all_libs(self):
         for it in self._load_index():
@@ -854,7 +948,7 @@ class LibraryStore:
 
     def create_subfolder(self, fid: str, data: dict) -> dict:
         with self.lock:
-            for lib in self._iter_all_libs():
+            for lib in self._iter_libs_for("folder", fid):
                 fld = find_folder(lib, fid)
                 if fld is None:
                     continue
@@ -878,7 +972,7 @@ class LibraryStore:
 
     def update_subfolder(self, fid: str, data: dict) -> dict:
         with self.lock:
-            for lib in self._iter_all_libs():
+            for lib in self._iter_libs_for("folder", fid):
                 fld = self._find_owner_folder(fid, lib)
                 if fld is None:
                     continue
@@ -908,7 +1002,7 @@ class LibraryStore:
     def delete_subfolder(self, fid: str) -> None:
         """删除嵌套文件夹：级联删除其全部子孙文件夹与其中的文档。"""
         with self.lock:
-            for lib in self._iter_all_libs():
+            for lib in self._iter_libs_for("folder", fid):
                 fld = self._find_owner_folder(fid, lib)
                 if fld is None:
                     continue
@@ -935,7 +1029,7 @@ class LibraryStore:
     # ---- 文档 ----
     def create_document(self, fid: str, data: dict) -> dict:
         with self.lock:
-            for lib in self._iter_all_libs():
+            for lib in self._iter_libs_for("folder", fid):
                 fld = find_folder(lib, fid)
                 if fld is None:
                     continue
@@ -957,7 +1051,7 @@ class LibraryStore:
 
     def update_document(self, did: str, data: dict) -> dict:
         with self.lock:
-            for lib in self._iter_all_libs():
+            for lib in self._iter_libs_for("document", did):
                 _, doc = find_document(lib, did)
                 if doc is None:
                     continue
@@ -972,7 +1066,7 @@ class LibraryStore:
 
     def delete_document(self, did: str) -> None:
         with self.lock:
-            for lib in self._iter_all_libs():
+            for lib in self._iter_libs_for("document", did):
                 col, doc = find_document(lib, did)
                 if col is None:
                     continue
@@ -986,7 +1080,7 @@ class LibraryStore:
     # ---- 小节（知识点） ----
     def create_section(self, did: str, data: dict) -> dict:
         with self.lock:
-            for lib in self._iter_all_libs():
+            for lib in self._iter_libs_for("document", did):
                 _, doc = find_document(lib, did)
                 if doc is None:
                     continue
@@ -1007,7 +1101,7 @@ class LibraryStore:
 
     def update_section(self, sid: str, data: dict) -> dict:
         with self.lock:
-            for lib in self._iter_all_libs():
+            for lib in self._iter_libs_for("section", sid):
                 _, _, sec = find_section(lib, sid)
                 if sec is None:
                     continue
@@ -1025,7 +1119,7 @@ class LibraryStore:
 
     def delete_section(self, sid: str) -> None:
         with self.lock:
-            for lib in self._iter_all_libs():
+            for lib in self._iter_libs_for("section", sid):
                 _, doc, sec = find_section(lib, sid)
                 if doc is None:
                     continue
@@ -1038,7 +1132,7 @@ class LibraryStore:
 
     def reorder_sections(self, did: str, ids: list[str]) -> list[dict]:
         with self.lock:
-            for lib in self._iter_all_libs():
+            for lib in self._iter_libs_for("document", did):
                 _, doc = find_document(lib, did)
                 if doc is None:
                     continue
@@ -1052,7 +1146,7 @@ class LibraryStore:
     # ---- 块 ----
     def add_block(self, sid: str, data: dict) -> dict:
         with self.lock:
-            for lib in self._iter_all_libs():
+            for lib in self._iter_libs_for("section", sid):
                 _, _, sec = find_section(lib, sid)
                 if sec is None:
                     continue
@@ -1066,7 +1160,7 @@ class LibraryStore:
 
     def update_block(self, bid: str, data: dict) -> dict:
         with self.lock:
-            for lib in self._iter_all_libs():
+            for lib in self._iter_libs_for("block", bid):
                 _, _, _, block = find_block(lib, bid)
                 if block is None:
                     continue
@@ -1095,7 +1189,7 @@ class LibraryStore:
 
     def delete_block(self, bid: str) -> None:
         with self.lock:
-            for lib in self._iter_all_libs():
+            for lib in self._iter_libs_for("block", bid):
                 _, _, sec, block = find_block(lib, bid)
                 if sec is None:
                     continue
@@ -1108,7 +1202,7 @@ class LibraryStore:
 
     def reorder_blocks(self, sid: str, ids: list[str]) -> list[dict]:
         with self.lock:
-            for lib in self._iter_all_libs():
+            for lib in self._iter_libs_for("section", sid):
                 _, _, sec = find_section(lib, sid)
                 if sec is None:
                     continue
@@ -1162,7 +1256,7 @@ class LibraryStore:
     def copy_folder(self, fid: str, name_suffix: str = "") -> dict:
         """复制顶层文件夹（深拷贝：嵌套文件夹/文档/小节/块/画布）到同一库；返回新文件夹。"""
         with self.lock:
-            for lib in self._iter_all_libs():
+            for lib in self._iter_libs_for("folder", fid):
                 fld = find_folder(lib, fid)
                 if fld is None:
                     continue
@@ -1188,7 +1282,7 @@ class LibraryStore:
     def copy_document(self, did: str, name_suffix: str = "") -> dict:
         """复制文档（深拷贝：小节/块）到同一文件夹；返回新文档。"""
         with self.lock:
-            for lib in self._iter_all_libs():
+            for lib in self._iter_libs_for("document", did):
                 col, doc = find_document(lib, did)
                 if doc is None:
                     continue
@@ -1208,7 +1302,7 @@ class LibraryStore:
     def copy_subfolder(self, sfid: str, name_suffix: str = "") -> dict:
         """复制嵌套文件夹（含子孙文件夹与其中的文档）到同一顶层文件夹内（同父）；返回新文件夹。"""
         with self.lock:
-            for lib in self._iter_all_libs():
+            for lib in self._iter_libs_for("folder", sfid):
                 owner = self._find_owner_folder(sfid, lib)
                 if owner is None:
                     continue
@@ -1234,7 +1328,7 @@ class LibraryStore:
         with self.lock:
             src_lib = None
             fld = None
-            for lib in self._iter_all_libs():
+            for lib in self._iter_libs_for("folder", fid):
                 f = find_folder(lib, fid)
                 if f is not None:
                     src_lib, fld = lib, f
@@ -1262,7 +1356,7 @@ class LibraryStore:
             src_lib = None
             src_col = None
             doc = None
-            for lib in self._iter_all_libs():
+            for lib in self._iter_libs_for("document", did):
                 c, d = find_document(lib, did)
                 if d is not None:
                     src_lib, src_col, doc = lib, c, d
@@ -1306,7 +1400,7 @@ class LibraryStore:
         with self.lock:
             src_lib = None
             src_owner = None
-            for lib in self._iter_all_libs():
+            for lib in self._iter_libs_for("folder", sfid):
                 o = self._find_owner_folder(sfid, lib)
                 if o is not None:
                     src_lib, src_owner = lib, o
@@ -1411,7 +1505,7 @@ class LibraryStore:
             raise KeyError(f"目标子文件夹不存在: {target_parent_id}")
         # 顶层集合：源库不得是目标库（优先整体校验，避免执行一半后再报错）
         for fid in top_folder_ids:
-            for lib in self._iter_all_libs():
+            for lib in self._iter_libs_for("folder", fid):
                 f = find_folder(lib, fid)
                 if f is not None:
                     if lib["id"] == target_lid:
