@@ -208,7 +208,18 @@ class _StorageLock:
         self._thread_lock.acquire()
         depth = getattr(self._local, "depth", 0)
         if depth == 0:
-            handle = self.path.open("a+b")
+            # 部署/备份脚本与服务进程交接时，文件属主或目录状态可能短暂变化；
+            # 对瞬时 PermissionError 做短重试，避免一次内容同步因锁文件竞争失败。
+            handle = None
+            for attempt in range(40):
+                try:
+                    handle = self.path.open("a+b")
+                    break
+                except PermissionError:
+                    if attempt == 39:
+                        raise
+                    time.sleep(0.05)
+            assert handle is not None
             try:
                 if fcntl is not None:
                     fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
