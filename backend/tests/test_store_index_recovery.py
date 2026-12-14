@@ -20,3 +20,31 @@ def test_corrupt_index_is_rebuilt_from_library_files():
 
     recovered = json.loads(store.index_path.read_text(encoding="utf-8"))
     assert len(recovered["libraries"]) == 2
+
+
+def test_cross_library_move_never_deletes_source_before_target_is_durable(monkeypatch):
+    root = Path(tempfile.mkdtemp(prefix="metapilot_move_atomic_"))
+    store = LibraryStore(root)
+    source = store.create_library("源库")
+    target = store.create_library("目标库")
+    folder = store.create_folder(source["id"], {"name": "要移动的课程", "kind": "course"})
+
+    original_save = store._save_lib
+    writes = {"count": 0}
+
+    def fail_second_write(lib):
+        writes["count"] += 1
+        if writes["count"] == 2:
+            raise OSError("simulated second disk failure")
+        original_save(lib)
+
+    monkeypatch.setattr(store, "_save_lib", fail_second_write)
+    try:
+        store.move_folder(folder["id"], target["id"])
+    except OSError:
+        pass
+    else:
+        raise AssertionError("预期的第二次写失败未发生")
+
+    source_after = store.get_library(source["id"])
+    assert any(f["id"] == folder["id"] for f in source_after["folders"]),         "目标库尚未确认落盘时不得删除源库中的集合"

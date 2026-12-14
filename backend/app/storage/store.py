@@ -1250,8 +1250,10 @@ class LibraryStore:
             fld["updatedAt"] = ts
             src_lib["updatedAt"] = ts
             target_lib["updatedAt"] = ts
-            self._save_lib(src_lib)
+            # 两阶段提交：先把目标库完整落盘，再提交源库删除。若第二写失败，
+            # 最坏情况是两库暂时都有该对象（可人工去重），绝不会从源库丢失。
             self._save_lib(target_lib)
+            self._save_lib(src_lib)
             return fld
 
     def move_document(self, did: str, target_lid: str, target_fid: str, target_folder_id: str = "") -> dict:
@@ -1291,9 +1293,12 @@ class LibraryStore:
             target_col["updatedAt"] = ts
             src_lib["updatedAt"] = ts
             target_lib["updatedAt"] = ts
-            self._save_lib(src_lib)
             if src_lib["id"] != target_lib["id"]:
+                # 目标优先提交；第二写失败只可能留下可恢复的重复副本，不丢文档。
                 self._save_lib(target_lib)
+                self._save_lib(src_lib)
+            else:
+                self._save_lib(src_lib)
             return doc
 
     def move_subfolder(self, sfid: str, target_lid: str, target_owner_fid: str, target_parent_id: str = "") -> dict:
@@ -1342,9 +1347,12 @@ class LibraryStore:
             target_owner["updatedAt"] = ts
             src_lib["updatedAt"] = ts
             target_lib["updatedAt"] = ts
-            self._save_lib(src_lib)
             if src_lib["id"] != target_lib["id"]:
+                # 目标优先提交，避免第二个库写失败时源文件夹已经被删掉。
                 self._save_lib(target_lib)
+                self._save_lib(src_lib)
+            else:
+                self._save_lib(src_lib)
             return root
 
     def bulk_delete(self, top_folder_ids=(), sub_folder_ids=(), document_ids=()) -> dict:
