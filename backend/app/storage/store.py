@@ -266,6 +266,50 @@ def make_block(data: dict) -> dict:
     return block
 
 
+
+
+def _build_folder_tree(data: dict, package_id: str = "") -> dict:
+    """构建单个顶层集合的完整内存树，不触碰存储。"""
+    stamp = now_iso()
+    folder = {
+        "id": gen_id(),
+        "name": data["name"],
+        "kind": data.get("kind", "note"),
+        "description": data.get("description", ""),
+        "author": data.get("author", ""),
+        "version": data.get("version", "1.0.0"),
+        "formatVersion": data.get("formatVersion", 1),
+        "packageId": data.get("packageId", package_id),
+        "createdAt": stamp,
+        "updatedAt": stamp,
+        "documents": [],
+        "folders": [],
+        "canvas": {"nodes": [], "edges": []} if data.get("kind") == "canvas" else None,
+    }
+    for doc_data in data.get("documents", []):
+        doc = {
+            "id": gen_id(),
+            "name": doc_data["name"],
+            "docType": doc_data.get("docType", "study"),
+            "folderId": doc_data.get("folderId", ""),
+            "createdAt": stamp,
+            "updatedAt": stamp,
+            "sections": [],
+        }
+        for sec_data in doc_data.get("sections", []):
+            sec = {
+                "id": gen_id(),
+                "name": sec_data["name"],
+                "refDocId": sec_data.get("refDocId", ""),
+                "createdAt": stamp,
+                "updatedAt": stamp,
+                "blocks": [make_block(block_data) for block_data in sec_data.get("blocks", [])],
+            }
+            doc["sections"].append(sec)
+        folder["documents"].append(doc)
+    return folder
+
+
 class LibraryStore:
     def __init__(self, data_dir: str | Path):
         self.root = Path(data_dir)
@@ -647,55 +691,27 @@ class LibraryStore:
             self._save_lib(lib)
             return folder
 
-    def create_folder_tree(self, lid: str, data: dict, package_id: str = "") -> dict:
-        """一次性构建课程/文件夹完整子树并只落盘一次。
+    def create_folders_tree(self, lid: str, collections: list[dict], package_id: str = "") -> list[dict]:
+        """一次性构建 manifest 的全部顶层集合树，只加载并落盘一次。
 
-        课程包导入天然拥有完整 manifest；逐文档/小节/块调用单点写入 API 会导致
-        每加一个块都重新解析、深拷贝并序列化整库，复杂度退化为 O(块数²)。
+        相比逐个 collection 调用 ``create_folder_tree``，这里在同一个写锁和同一个
+        库快照内构建全部 folder，最后只执行一次 ``_save_lib``，避免多集合课程包
+        随 collection 数量增长的重复整库解析、深拷贝和序列化。
         """
         with self.lock:
             lib = self._load_lib(lid)
-            stamp = now_iso()
-            folder = {
-                "id": gen_id(),
-                "name": data["name"],
-                "kind": data.get("kind", "note"),
-                "description": data.get("description", ""),
-                "author": data.get("author", ""),
-                "version": data.get("version", "1.0.0"),
-                "formatVersion": data.get("formatVersion", 1),
-                "packageId": data.get("packageId", package_id),
-                "createdAt": stamp,
-                "updatedAt": stamp,
-                "documents": [],
-                "folders": [],
-                "canvas": {"nodes": [], "edges": []} if data.get("kind") == "canvas" else None,
-            }
-            for doc_data in data.get("documents", []):
-                doc = {
-                    "id": gen_id(),
-                    "name": doc_data["name"],
-                    "docType": doc_data.get("docType", "study"),
-                    "folderId": doc_data.get("folderId", ""),
-                    "createdAt": stamp,
-                    "updatedAt": stamp,
-                    "sections": [],
-                }
-                for sec_data in doc_data.get("sections", []):
-                    sec = {
-                        "id": gen_id(),
-                        "name": sec_data["name"],
-                        "refDocId": sec_data.get("refDocId", ""),
-                        "createdAt": stamp,
-                        "updatedAt": stamp,
-                        "blocks": [make_block(block_data) for block_data in sec_data.get("blocks", [])],
-                    }
-                    doc["sections"].append(sec)
-                folder["documents"].append(doc)
-            lib.setdefault("folders", []).append(folder)
-            lib["updatedAt"] = stamp
+            folders = [_build_folder_tree(data, package_id) for data in collections]
+            if not folders:
+                return []
+            lib.setdefault("folders", []).extend(folders)
+            lib["updatedAt"] = now_iso()
             self._save_lib(lib)
-            return folder
+            return folders
+
+    def create_folder_tree(self, lid: str, data: dict, package_id: str = "") -> dict:
+        """兼容单集合调用：构建一棵完整子树并只落盘一次。"""
+        folders = self.create_folders_tree(lid, [data], package_id=package_id)
+        return folders[0]
 
     def update_folder(self, fid: str, data: dict) -> dict:
         with self.lock:

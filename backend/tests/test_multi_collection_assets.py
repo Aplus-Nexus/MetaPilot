@@ -105,6 +105,107 @@ def test_multi_collection_assets_go_to_owning_collection():
         assert p.read_bytes() == expect
 
 
+def test_multi_collection_import_is_batched_and_preserves_manifest_fields(monkeypatch):
+    """多集合导入只加载整库一次、最多落盘两次，并保留完整内容与资产归属。"""
+    manifest = {
+        "id": "multi-batch-metadata",
+        "name": "多集合批量导入",
+        "author": "manifest-author",
+        "version": "2.0.0",
+        "formatVersion": 3,
+        "folders": [
+            {
+                "name": "集合A",
+                "kind": "course",
+                "description": "集合A描述",
+                "author": "collection-author",
+                "version": "1.2.3",
+                "documents": [
+                    {
+                        "name": "集合A文档",
+                        "docType": "reference",
+                        "folderId": "subfolder-a",
+                        "sections": [
+                            {
+                                "name": "集合A小节",
+                                "refDocId": "ref-a",
+                                "blocks": [
+                                    {
+                                        "type": "interactive",
+                                        "title": "集合A交互",
+                                        "file": "interactives/a.html",
+                                        "height": 480,
+                                        "mode": "dynamic",
+                                        "scenario": "场景A",
+                                    }
+                                ],
+                            }
+                        ],
+                    }
+                ],
+            },
+            _col("集合B", "interactives/b.html"),
+        ],
+    }
+
+    store = app.state.store
+    calls = {"load": 0, "save": 0}
+    original_load = store._load_lib
+    original_save = store._save_lib
+
+    def counted_load(lid):
+        calls["load"] += 1
+        return original_load(lid)
+
+    def counted_save(lib):
+        calls["save"] += 1
+        return original_save(lib)
+
+    monkeypatch.setattr(store, "_load_lib", counted_load)
+    monkeypatch.setattr(store, "_save_lib", counted_save)
+    r = _import(
+        manifest,
+        {"interactives/a.html": b"A", "interactives/b.html": b"B"},
+    )
+    assert r.status_code == 200, r.text
+    assert calls["load"] == 1, f"expected one library load, got {calls['load']}"
+    assert calls["save"] <= 2, f"expected <=2 library writes, got {calls['save']}"
+
+    lib = client.get(f"/api/libraries/{r.json()['libraryId']}").json()
+    folders = [f for f in lib["folders"] if f.get("packageId") == "multi-batch-metadata"]
+    assert [f["name"] for f in folders] == ["集合A", "集合B"]
+    folder_a, folder_b = folders
+
+    assert folder_a["author"] == "collection-author"
+    assert folder_a["version"] == "1.2.3"
+    assert folder_a["formatVersion"] == 3
+    assert folder_a["description"] == "集合A描述"
+    assert folder_b["author"] == "manifest-author"
+    assert folder_b["version"] == "2.0.0"
+    assert folder_b["formatVersion"] == 3
+
+    doc_a = folder_a["documents"][0]
+    assert doc_a["name"] == "集合A文档"
+    assert doc_a["docType"] == "reference"
+    assert doc_a["folderId"] == "subfolder-a"
+    sec_a = doc_a["sections"][0]
+    assert sec_a["name"] == "集合A小节"
+    assert sec_a["refDocId"] == "ref-a"
+    block_a = sec_a["blocks"][0]
+    assert block_a["type"] == "interactive"
+    assert block_a["title"] == "集合A交互"
+    assert block_a["file"] == "interactives/a.html"
+    assert block_a["height"] == 480
+    assert block_a["mode"] == "dynamic"
+    assert block_a["scenario"] == "场景A"
+
+    assets_dir = app.state.importer.assets_dir
+    for folder, name, payload in ((folder_a, "a.html", b"A"), (folder_b, "b.html", b"B")):
+        asset = assets_dir / folder["id"] / "interactives" / name
+        assert asset.is_file(), f"集合 {folder['name']} 的资产缺失: {asset}"
+        assert asset.read_bytes() == payload
+
+
 def test_multi_collection_assets_served_over_http():
     """端到端：每个集合的资产都能通过 assets 端点正常读取（不 404）。"""
     manifest = {

@@ -155,6 +155,7 @@ class CourseImporter:
 
         asset_files = asset_files or {}
         package_id = manifest.get("id") or gen_id()
+        collections = manifest.get("folders", manifest.get("collections", [])) or []
 
         # 目标库
         created_library = False
@@ -190,8 +191,8 @@ class CourseImporter:
                     pass
 
         try:
-            for col_data in manifest.get("folders", manifest.get("collections", [])):
-                tree_data = {
+            tree_collections = [
+                {
                     "name": col_data["name"],
                     "kind": col_data.get("kind", "course"),
                     "description": col_data.get("description", ""),
@@ -200,10 +201,17 @@ class CourseImporter:
                     "formatVersion": manifest.get("formatVersion", FORMAT_VERSION),
                     "documents": col_data.get("documents", []),
                 }
-                # 单锁内一次性构建完整课程树并落盘，避免逐块「解析整库+重写整库」
-                # 造成的 O(N²) 写放大和并发写坏文件风险。
-                col = self.store.create_folder_tree(lib["id"], tree_data, package_id=package_id)
-                created.append({"collectionId": col["id"], "name": col["name"]})
+                for col_data in collections
+            ]
+            # 单锁内一次性构建 manifest 的全部课程树并只落盘一次，避免多集合
+            # 包按 collection 重复解析/重写整库，造成 O(collection²) 写放大。
+            folders = self.store.create_folders_tree(
+                lib["id"], tree_collections, package_id=package_id
+            )
+            created.extend(
+                {"collectionId": folder["id"], "name": folder["name"]}
+                for folder in folders
+            )
         except Exception:
             # 中途失败回滚：清理本次已建内容，避免半导入残留脏数据。
             # 库是本流程新建且无其它内容时一并删除，否则仅删本次集合。

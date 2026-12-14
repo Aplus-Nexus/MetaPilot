@@ -134,10 +134,10 @@ def test_failed_reimport_keeps_previous_course(monkeypatch):
     lib_id = first.json()["libraryId"]
     old_cid = first.json()["imported"][0]["collectionId"]
 
-    def fail_create_folder_tree(*args, **kwargs):
+    def fail_create_folders_tree(*args, **kwargs):
         raise OSError("simulated disk failure")
 
-    monkeypatch.setattr(app.state.store, "create_folder_tree", fail_create_folder_tree)
+    monkeypatch.setattr(app.state.store, "create_folders_tree", fail_create_folders_tree)
     failed = client.post(
         "/api/plugins/course/import",
         data={"libraryId": lib_id},
