@@ -267,6 +267,7 @@ class CourseImporter:
                     continue  # 防路径穿越：宁可跳过，也不写到集合目录之外
                 target.parent.mkdir(parents=True, exist_ok=True)
                 target.write_bytes(content)
+            self.store.invalidate_content_version_cache()
         except Exception:
             # 资产落盘失败也必须回滚新版本，否则会留下无资产/半资产课程；旧版本保留。
             rollback_created()

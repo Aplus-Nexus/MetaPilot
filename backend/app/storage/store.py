@@ -237,6 +237,10 @@ StorageLock = _StorageLock
 
 # 库文件解析缓存的条目上限（防止库多且大时内存无界增长）
 MAX_CACHED_LIBS = 64
+# 内容版本在进程内短暂缓存：匿名健康探针可能每秒调用多次，而 678 个资产逐个
+# stat 只是为了得到同一个哈希。所有应用内写入都会主动失效；外部批量改动由部署
+# 脚本重启进程，因此 30 秒 TTL 只影响极端的手工改文件场景。
+CONTENT_VERSION_TTL_SEC = 30.0
 
 BLOCK_FIELDS = (
     "content", "question", "options", "answer", "answers",
@@ -277,6 +281,8 @@ class LibraryStore:
         # 上限：库可能很大且数量不可控，按插入顺序淘汰最旧的，避免常驻内存无界增长。
         self._lib_cache: dict[str, tuple] = {}
         self._cache_lock = threading.Lock()
+        self._content_version_cache: tuple[float, str] | None = None
+        self._content_version_lock = threading.Lock()
         if not self.index_path.exists():
             with self.lock:
                 if not self.index_path.exists():
@@ -294,6 +300,38 @@ class LibraryStore:
     # ---- 内容版本（部署侧观察内容变化） ----
 
     def content_version(self) -> str:
+        """返回内容版本；实际磁盘扫描结果按 TTL 缓存。"""
+        now = time.monotonic()
+        with self._content_version_lock:
+            cached = self._content_version_cache
+            if cached is not None and now - cached[0] < CONTENT_VERSION_TTL_SEC:
+                return cached[1]
+            version = self._compute_content_version()
+            self._content_version_cache = (now, version)
+            return version
+
+    def invalidate_content_version_cache(self) -> None:
+        """内容写入后主动失效；保证同一进程下一次读取立刻看到新版本。"""
+        with self._content_version_lock:
+            self._content_version_cache = None
+
+    def storage_readiness(self) -> dict:
+        """轻量就绪检查：只验证关键目录/索引，不遍历每个资产文件。"""
+        checks = {
+            "dataDirWritable": os.access(self.root, os.W_OK),
+            "librariesDirReadable": os.access(self.libs_dir, os.R_OK | os.X_OK),
+            "indexReadable": False,
+            "libraryFiles": 0,
+        }
+        try:
+            self._load_index()
+            checks["indexReadable"] = True
+            checks["libraryFiles"] = sum(1 for _ in self.libs_dir.glob("*.mpf"))
+        except (OSError, ValueError):
+            pass
+        return checks
+
+    def _compute_content_version(self) -> str:
         """index.json + libraries/*.mpf + assets/ 的稳定短哈希。
 
         只看 (相对路径, mtime_ns, size)：内容文件可能很大，逐字节读会拖慢探针；
@@ -409,6 +447,7 @@ class LibraryStore:
         # 写入后立即失效缓存，保证「改完内容立刻读到新内容」（否则同请求内的后续读取会拿到旧树）
         self._invalidate_lib_cache(lib["id"])
         self._refresh_index_item(lib)
+        self.invalidate_content_version_cache()
 
     def _refresh_index_item(self, lib: dict) -> None:
         items = self._load_index()

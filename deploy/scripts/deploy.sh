@@ -401,7 +401,7 @@ ok "服务已重启，等待就绪…"
 # 无论后端死活都是那个结果，探针就失去了意义）。
 health=0
 for _ in $(seq 1 30); do
-  if curl -fsS --max-time 3 "http://127.0.0.1:${BACKEND_PORT}/api/health" >/dev/null 2>&1; then
+  if curl -fsS --max-time 3 "http://127.0.0.1:${BACKEND_PORT}/api/ready" >/dev/null 2>&1; then
     health=1; break
   fi
   sleep 2

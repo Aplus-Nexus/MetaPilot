@@ -135,6 +135,22 @@ def health():
     return payload
 
 
+@app.get("/api/ready")
+def ready():
+    """低频就绪探针：验证真实存储能力，但不执行全量内容哈希扫描。"""
+    checks = app.state.store.storage_readiness()
+    plugin_count = len(manager.list())
+    checks["pluginsLoaded"] = plugin_count
+    ok = bool(
+        checks["dataDirWritable"]
+        and checks["librariesDirReadable"]
+        and checks["indexReadable"]
+        and plugin_count > 0
+    )
+    payload = {"ok": ok, "checks": checks}
+    return JSONResponse(payload, status_code=200 if ok else 503)
+
+
 # ---------------- 桌面打包：托管前端构建产物（SPA） ----------------
 # 前端 dist 目录由 Electron 通过 METAPILOT_FRONTEND_DIST 传入（打包后随应用资源目录携带）。
 # 页面与 /api 同源，前端相对路径请求无需代理；未匹配 /api 的路径回退 index.html。

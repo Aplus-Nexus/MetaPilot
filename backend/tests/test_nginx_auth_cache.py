@@ -33,3 +33,11 @@ def test_asset_auth_failure_is_not_cached_as_immutable():
     assets = _location_block(source, "    location /assets/ {")
     assert "add_header  Cache-Control $mp_asset_cache_control always;" in assets
     assert "default \"no-store\";" in source
+
+
+def test_readiness_probe_is_anonymous_and_uncached():
+    source = CONF.read_text(encoding="utf-8")
+    ready = _location_block(source, "    location = /api/ready {")
+    assert "auth_request" not in ready
+    assert "proxy_cache off;" in ready
+    assert "proxy_no_cache 1;" in ready

@@ -21,10 +21,10 @@ from typing import Any, Callable, Optional
 
 # 免鉴权路径：鉴权四件套自身 + 健康检查（网关与负载均衡探针需要匿名访问）
 AUTH_EXEMPT_PREFIXES = ("/api/auth",)
-AUTH_EXEMPT_PATHS = ("/api/health",)
+AUTH_EXEMPT_PATHS = ("/api/health", "/api/ready")
 # 免 ETag 路径：会话/状态类响应每次都可能不同（登录失败即失效），缓存它们没有意义
 CACHE_EXEMPT_PREFIXES = ("/api/auth",)
-CACHE_EXEMPT_PATHS = ("/api/health",)
+CACHE_EXEMPT_PATHS = ("/api/health", "/api/ready")
 
 # 非 JSON 响应（如插件 frontend.js / 课程包文件）只有体积小于该值才做 ETag，
 # 超过则直接流式透传，避免为了算摘要把几十 MB 的课程包整个读进内存

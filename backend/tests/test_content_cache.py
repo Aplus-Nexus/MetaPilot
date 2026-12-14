@@ -228,7 +228,40 @@ def test_health_reports_content_version():
     assets = tmp / "assets" / "courses" / "c1"
     assets.mkdir(parents=True, exist_ok=True)
     (assets / "interactive.html").write_text("<div>新互动</div>", encoding="utf-8")
+    app.state.store.invalidate_content_version_cache()
     assert client.get("/api/health").json()["contentVersion"] != v2
+
+
+def test_content_version_scan_is_cached_and_invalidated(monkeypatch):
+    """健康探针高频调用时不得每次都全量扫描 assets；内容写入后必须失效。"""
+    _reset()
+    store = app.state.store
+    scans = {"count": 0}
+
+    def counted_compute():
+        scans["count"] += 1
+        return "version-" + str(scans["count"])
+
+    monkeypatch.setattr(store, "_compute_content_version", counted_compute)
+    versions = [store.content_version() for _ in range(25)]
+    assert scans["count"] == 1
+    assert len(set(versions)) == 1
+
+    store.invalidate_content_version_cache()
+    assert store.content_version() == "version-2"
+    assert scans["count"] == 2
+
+
+def test_ready_checks_real_storage_without_full_content_scan(monkeypatch):
+    _reset()
+    store = app.state.store
+    monkeypatch.setattr(store, "content_version", lambda: (_ for _ in ()).throw(AssertionError("ready 不应扫描内容")))
+    response = client.get("/api/ready")
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["ok"] is True
+    assert body["checks"]["dataDirWritable"] is True
+    assert body["checks"]["librariesDirReadable"] is True
 
 
 def test_auth_endpoints_are_not_cached():
