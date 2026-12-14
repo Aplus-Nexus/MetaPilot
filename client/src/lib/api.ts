@@ -16,34 +16,73 @@ export class ApiError extends Error {
   }
 }
 
-export async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(`${BASE}${path}`, {
-    headers: init?.body instanceof FormData ? undefined : { "Content-Type": "application/json" },
-    ...init,
-  })
-  if (!res.ok) {
-    let detail = res.statusText
-    try {
-      const data = await res.json()
-      detail = data.detail || detail
-    } catch {
-      /* ignore */
-    }
-    // 插件未启用导致的 503：按用户设置决定是否弹气泡（sonner 顶部提示，不打断操作）
-    if (res.status === 503 && typeof detail === "string" && detail.includes("插件")) {
-      if (useSettingsStore.getState().showPluginErrors) {
-        toast.error(detail, { duration: 5000 })
-      }
-    }
-    throw new ApiError(
-      res.status,
-      typeof detail === "string" ? detail : JSON.stringify(detail),
-      detail,
-    )
-  }
-  if (res.status === 204) return undefined as T
-  return res.json() as Promise<T>
+export interface RequestOptions extends RequestInit {
+  /** 单次请求超时；0 表示不设上限。默认 30 秒，长耗时 AI/上传请求可单独放宽。 */
+  timeoutMs?: number
 }
+
+const DEFAULT_REQUEST_TIMEOUT_MS = 30_000
+
+export async function request<T>(path: string, init?: RequestOptions): Promise<T> {
+  const { timeoutMs = DEFAULT_REQUEST_TIMEOUT_MS, signal: outerSignal, ...fetchInit } = init ?? {}
+  const controller = new AbortController()
+  let timedOut = false
+  const timer = timeoutMs > 0
+    ? setTimeout(() => {
+        timedOut = true
+        controller.abort()
+      }, timeoutMs)
+    : null
+  const relayAbort = () => controller.abort(outerSignal?.reason)
+  if (outerSignal?.aborted) relayAbort()
+  else outerSignal?.addEventListener("abort", relayAbort, { once: true })
+
+  try {
+    const res = await fetch(`${BASE}${path}`, {
+      ...fetchInit,
+      headers: fetchInit.headers ?? (fetchInit.body instanceof FormData ? undefined : { "Content-Type": "application/json" }),
+      signal: controller.signal,
+    })
+    if (!res.ok) {
+      let detail = res.statusText
+      try {
+        const data = await res.json()
+        detail = data.detail || detail
+      } catch {
+        /* ignore */
+      }
+      // 插件未启用导致的 503：按用户设置决定是否弹气泡（sonner 顶部提示，不打断操作）
+      if (res.status === 503 && typeof detail === "string" && detail.includes("插件")) {
+        if (useSettingsStore.getState().showPluginErrors) {
+          toast.error(detail, { duration: 5000 })
+        }
+      }
+      throw new ApiError(
+        res.status,
+        typeof detail === "string" ? detail : JSON.stringify(detail),
+        detail,
+      )
+    }
+    if (res.status === 204) return undefined as T
+    return res.json() as Promise<T>
+  } catch (err) {
+    if (err instanceof ApiError) throw err
+    if (timedOut) {
+      throw new ApiError(408, "请求超时，请检查网络或稍后重试", { code: "timeout" })
+    }
+    if (controller.signal.aborted) {
+      throw new ApiError(499, "请求已取消", { code: "aborted" })
+    }
+    throw new ApiError(0, err instanceof Error ? err.message : "网络请求失败", {
+      code: "network",
+      cause: err,
+    })
+  } finally {
+    if (timer) clearTimeout(timer)
+    outerSignal?.removeEventListener("abort", relayAbort)
+  }
+}
+
 
 export const api = {
   // 库
@@ -145,7 +184,7 @@ export const api = {
       imported?: { collectionId: string }[]
       name?: string
       unresolved: { blockType: string; requiredPlugin: string }[]
-    }>("/mpf/import", { method: "POST", body: fd })
+    }>("/mpf/import", { method: "POST", body: fd, timeoutMs: 120_000 })
   },
   exportMpfUrl: (id: string, kind: "library" | "folder") =>
     `${BASE}/mpf/${kind === "library" ? "libraries" : "folders"}/${id}/export-mpf`,
@@ -153,26 +192,30 @@ export const api = {
   // 插件商店（PLUGIN_STORE_URL 配置后可用）
   storeCatalog: () => request<StorePluginItem[]>("/plugins/store/plugins"),
   storeInstall: (id: string) =>
-    request<PluginInfo & { installed: boolean }>(`/plugins/store/plugins/${id}/install`, { method: "POST" }),
+    request<PluginInfo & { installed: boolean }>(`/plugins/store/plugins/${id}/install`, {
+      method: "POST",
+      timeoutMs: 120_000,
+    }),
   storePublish: (file: File) => {
     const fd = new FormData()
     fd.append("file", file)
     return request<{ id: string; name: string; version: string }>("/plugins/store/publish", {
       method: "POST",
       body: fd,
+      timeoutMs: 120_000,
     })
   },
   uploadPlugin: (file: File) => {
     const fd = new FormData()
     fd.append("file", file)
-    return request<PluginInfo>("/plugins/upload", { method: "POST", body: fd })
+    return request<PluginInfo>("/plugins/upload", { method: "POST", body: fd, timeoutMs: 120_000 })
   },
   importNote: (file: File) => {
     const fd = new FormData()
     fd.append("file", file)
     return request<{ libraryId: string; collectionId: string; documentId: string; sectionCount: number }>(
       "/plugins/notes/import",
-      { method: "POST", body: fd },
+      { method: "POST", body: fd, timeoutMs: 120_000 },
     )
   },
 
@@ -555,6 +598,7 @@ export const aiChat = (messages: { role: "system" | "user" | "assistant"; conten
   request<{ content: string; model: string; provider: string }>("/ai/chat", {
     method: "POST",
     body: JSON.stringify({ messages }),
+    timeoutMs: 180_000,
   })
 
 export const aiPutConfig = (data: Record<string, unknown>) =>
@@ -586,5 +630,5 @@ export const aiLocalModelStop = (kind: string) =>
 export const aiTest = () =>
   request<{ ok: boolean; model: string; provider: string; inputTokens: number; outputTokens: number }>(
     "/ai/test",
-    { method: "POST" },
+    { method: "POST", timeoutMs: 180_000 },
   )

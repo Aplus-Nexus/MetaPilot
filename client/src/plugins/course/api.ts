@@ -62,13 +62,18 @@ export const addSession = (data: Record<string, unknown>) =>
   request<Record<string, unknown>>("/plugins/course/stats/sessions", {
     method: "POST",
     body: JSON.stringify(data),
+    timeoutMs: 180_000,
   })
 
 export const statsSummary = (range: string) =>
   request<StatsSummary>(`/plugins/course/stats/summary?range=${range}`)
 
 export const grade = (data: Record<string, unknown>) =>
-  request<GradeResult>("/plugins/course/ai/grade", { method: "POST", body: JSON.stringify(data) })
+  request<GradeResult>("/plugins/course/ai/grade", {
+    method: "POST",
+    body: JSON.stringify(data),
+    timeoutMs: 180_000,
+  })
 
 /** 整卷考试：提交单题后后端立即返回判分、正确答案、解析与评分细则。 */
 export type ExamItemResult = {
@@ -105,6 +110,7 @@ export const gradeExamQuestion = (
   request<ExamGradeResult>(`/plugins/course/exams/${cid}/${sid}/${bid}/grade`, {
     method: "POST",
     body: JSON.stringify({ questionId, answer }),
+    timeoutMs: 180_000,
   })
 
 /** 动态交互 HTML：AI 生成文本（子对话场景，前端自行维护 context json）。 */
@@ -112,6 +118,7 @@ export const generateText = (data: { prompt: string; context?: string[] }) =>
   request<{ text: string; model?: string }>("/plugins/course/ai/generate_text", {
     method: "POST",
     body: JSON.stringify(data),
+    timeoutMs: 180_000,
   })
 
 /** 动态交互 HTML：结束并提交给 AI 评判（情景设定 + 评判上下文 → HTML 结果页，原生 HTML 不解析 JSON）。 */
@@ -123,6 +130,7 @@ export const judgeInteractive = (data: {
   request<{ html: string; model?: string }>("/plugins/course/ai/judge_interactive", {
     method: "POST",
     body: JSON.stringify(data),
+    timeoutMs: 180_000,
   })
 
 export const importCourse = (file: File, libraryId = "") => {
@@ -131,7 +139,7 @@ export const importCourse = (file: File, libraryId = "") => {
   if (libraryId) fd.append("libraryId", libraryId)
   return request<{ libraryId: string; imported: { collectionId: string; name: string }[]; packageId: string }>(
     "/plugins/course/import",
-    { method: "POST", body: fd },
+    { method: "POST", body: fd, timeoutMs: 180_000 },
   )
 }
 
