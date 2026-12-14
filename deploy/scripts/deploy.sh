@@ -450,6 +450,22 @@ source "${DEPLOY_SRC}/scripts/_common.sh"
 clear_nginx_cache
 # 顺手确认登录页在位：缺了它，401 会变成 Nginx 默认错误页，用户完全不知道要输口令
 [[ -f "$LOGIN_HTML" ]] || warn "登录页缺失：${LOGIN_HTML}"
+
+# 回滚备份保留策略：只保留最近 3 份（含刚成功部署前的备份），避免历史目录
+# 无限增长吃满磁盘。删除前逐一 realpath 校验必须位于 rollback 根目录内。
+ROLLBACK_ROOT="${DEPLOY_ROOT}/shared/rollback"
+KEEP_ROLLBACK="${KEEP_ROLLBACK:-3}"
+if [[ -d "$ROLLBACK_ROOT" ]]; then
+  declared="$(realpath "$ROLLBACK_ROOT")"
+  while IFS= read -r old; do
+    [[ -n "$old" ]] || continue
+    target="$(realpath "$old")"
+    case "$target" in
+      "$declared"/*) rm -rf -- "$target" ;;
+      *) die "拒绝删除 rollback 根目录之外的路径: $target" ;;
+    esac
+  done < <(find "$ROLLBACK_ROOT" -mindepth 1 -maxdepth 1 -type d -printf '%T@ %p\n' | sort -nr | tail -n +"$((KEEP_ROLLBACK + 1))" | cut -d' ' -f2-)
+fi
 INNER
 
 log ""

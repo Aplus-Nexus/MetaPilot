@@ -42,3 +42,11 @@ def test_backup_timer_is_daily_and_catch_up_missed_runs():
     timer = (ROOT / "deploy" / "systemd" / "metapilot-backup.timer").read_text(encoding="utf-8")
     assert "OnCalendar=*-*-* 03:30:00" in timer
     assert "Persistent=true" in timer
+
+
+def test_deploy_prunes_old_rollback_directories_with_path_guard():
+    script = (ROOT / "deploy" / "scripts" / "deploy.sh").read_text(encoding="utf-8")
+    assert 'KEEP_ROLLBACK="${KEEP_ROLLBACK:-3}"' in script
+    assert 'realpath "$ROLLBACK_ROOT"' in script
+    assert '拒绝删除 rollback 根目录之外的路径' in script
+    assert 'tail -n +"$((KEEP_ROLLBACK + 1))"' in script
