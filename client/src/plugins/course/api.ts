@@ -44,10 +44,12 @@ export const saveAnswer = (
   submitted: boolean,
   correct?: boolean | null,
   score?: number | null,
+  options: Pick<RequestInit, "keepalive"> = {},
 ) =>
   request<{ ok: boolean }>(`/plugins/course/answers/${cid}/${sid}`, {
     method: "PUT",
     body: JSON.stringify({ blockId, value, submitted, correct, score }),
+    keepalive: options.keepalive,
   })
 
 /** 重做本章节：清空该小节全部作答。 */

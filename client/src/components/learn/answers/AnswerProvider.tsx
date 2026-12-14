@@ -36,6 +36,16 @@ const noop: AnswerCtx = {
   epoch: 0,
 }
 
+type PendingAnswer = {
+  cid: string
+  sid: string
+  blockId: string
+  value: unknown
+  submitted: boolean
+  correct?: boolean | null
+  score?: number | null
+}
+
 const AnswerContext = createContext<AnswerCtx>(noop)
 
 export function useAnswerCtx(): AnswerCtx {
@@ -64,13 +74,33 @@ export function AnswerProvider({
   const [answers, setAnswers] = useState<SectionAnswers>({})
   const [epoch, setEpoch] = useState(0)
   const timers = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map())
+  const pending = useRef<Map<string, PendingAnswer>>(new Map())
   // 已加载过的小节，避免 StrictMode 下重复拉取闪烁
   const loadedSid = useRef<string>("")
 
-  // 切换小节：丢弃未落库的防抖定时器，再加载新小节作答
-  useEffect(() => {
+  /** 立即提交所有防抖窗口内的答案；路由切换与页面关闭时都不能丢最后输入。 */
+  const flushPending = useCallback((keepalive = false) => {
     timers.current.forEach((t) => clearTimeout(t))
     timers.current.clear()
+    const writes = [...pending.current.values()]
+    pending.current.clear()
+    for (const item of writes) {
+      void apiSave(
+        item.cid,
+        item.sid,
+        item.blockId,
+        item.value,
+        item.submitted,
+        item.correct,
+        item.score,
+        { keepalive },
+      ).catch(() => {})
+    }
+  }, [])
+
+  // 切换小节：先冲刷上一小节尚未落库的答案，再加载新小节作答
+  useEffect(() => {
+    flushPending()
     if (!enabled || !cid || !sid) {
       setAnswers({})
       loadedSid.current = ""
@@ -88,17 +118,19 @@ export function AnswerProvider({
       })
     return () => {
       cancelled = true
+      flushPending()
     }
-  }, [cid, sid, enabled])
+  }, [cid, sid, enabled, flushPending])
 
-  // 组件卸载前把待写入的答案立即落库，避免防抖窗口内丢最后一次输入
+  // 页面关闭/刷新时使用 keepalive，让浏览器在卸载页面后仍完成最后一次保存。
   useEffect(() => {
-    const pending = timers.current
+    const onPageHide = () => flushPending(true)
+    window.addEventListener("pagehide", onPageHide)
     return () => {
-      pending.forEach((t) => clearTimeout(t))
-      pending.clear()
+      window.removeEventListener("pagehide", onPageHide)
+      flushPending(true)
     }
-  }, [])
+  }, [flushPending])
 
   const save = useCallback<AnswerCtx["save"]>(
     (blockId, value, submitted, correct, score) => {
@@ -110,10 +142,12 @@ export function AnswerProvider({
       }))
       const t = timers.current.get(blockId)
       if (t) clearTimeout(t)
+      pending.current.set(blockId, { cid, sid, blockId, value, submitted, correct, score })
       timers.current.set(
         blockId,
         setTimeout(() => {
           timers.current.delete(blockId)
+          pending.current.delete(blockId)
           void apiSave(cid, sid, blockId, value, submitted, correct, score).catch(() => {})
         }, SAVE_DEBOUNCE_MS),
       )
@@ -124,6 +158,7 @@ export function AnswerProvider({
   const reset = useCallback(() => {
     timers.current.forEach((t) => clearTimeout(t))
     timers.current.clear()
+    pending.current.clear()
     setAnswers({})
     setEpoch((e) => e + 1)
     if (enabled && cid && sid) void apiClear(cid, sid).catch(() => {})
