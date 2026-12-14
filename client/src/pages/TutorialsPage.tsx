@@ -8,7 +8,7 @@
  */
 import { useEffect, useMemo, useRef, useState } from "react"
 import { BookOpenText, ChevronDown, Puzzle } from "lucide-react"
-import * as Lucide from "lucide-react"
+import { resolveLucideIcon } from "@/lib/iconRegistry"
 
 import { useT } from "@/i18n"
 import { ensurePluginsLoaded, usePluginsStore } from "@/stores/plugins"
@@ -29,8 +29,7 @@ interface TutorialEntry {
 /** 插件图标：icon 名为 lucide 图标名，动态解析；未知回退 Puzzle（与插件页一致） */
 function pluginIcon(name?: string) {
   if (!name) return Puzzle
-  const Cmp = (Lucide as unknown as Record<string, unknown>)[name]
-  return typeof Cmp === "function" ? (Cmp as typeof Puzzle) : Puzzle
+  return resolveLucideIcon(name, Puzzle)
 }
 
 /** 教程 DOM id（插件内唯一 + 插件前缀，跨插件重名也不冲突） */

@@ -1,7 +1,7 @@
 import { Link, NavLink, Outlet, useLocation } from "react-router-dom"
 import { useEffect, useState } from "react"
 import { BookOpen, BookOpenText, Globe, Library, Menu, Puzzle, Settings2, type LucideIcon } from "lucide-react"
-import * as Lucide from "lucide-react"
+import { resolveLucideIcon } from "@/lib/iconRegistry"
 
 import { cn } from "@/lib/utils"
 import { useT, useLangs, useI18nStore } from "@/i18n"
@@ -32,8 +32,7 @@ interface NavItem {
 /** 插件导航图标：lucide 组件或字符串名（第三方 bundle 声明），字符串动态解析，未知回退 Puzzle */
 function resolveIcon(icon: LucideIcon | string): LucideIcon {
   if (typeof icon !== "string") return icon
-  const Cmp = (Lucide as unknown as Record<string, unknown>)[icon]
-  return typeof Cmp === "function" ? (Cmp as LucideIcon) : Puzzle
+  return resolveLucideIcon(icon, Puzzle)
 }
 
 // 核心导航：文档库、使用教程（前置）与系统页（后置）；插件导航（统计/知识库等）由注册表贡献并居中

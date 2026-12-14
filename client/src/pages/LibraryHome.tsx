@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react"
 import { Link, useNavigate, useSearchParams } from "react-router-dom"
-import * as Lucide from "lucide-react"
+import { resolveLucideIcon } from "@/lib/iconRegistry"
 import {
   BookOpen,
   Check,
@@ -74,15 +74,13 @@ const KIND_ICON_FALLBACK = BookOpen
 /** 集合类型图标动态解析：kind 元数据 icon（lucide 名），未知回退 BookOpen */
 function kindIcon(meta?: FolderKindMeta) {
   if (!meta?.icon) return KIND_ICON_FALLBACK
-  const Cmp = (Lucide as unknown as Record<string, unknown>)[meta.icon]
-  return typeof Cmp === "function" ? (Cmp as typeof BookOpen) : KIND_ICON_FALLBACK
+  return resolveLucideIcon(meta.icon, KIND_ICON_FALLBACK)
 }
 
 /** 插件操作图标动态解析：icon（lucide 名），未知返回 undefined（不渲染图标） */
 function actionIcon(name?: string) {
   if (!name) return undefined
-  const Cmp = (Lucide as unknown as Record<string, unknown>)[name]
-  return typeof Cmp === "function" ? (Cmp as typeof BookOpen) : undefined
+  return name ? resolveLucideIcon(name, BookOpen) : undefined
 }
 
 /** 集合类型打开路由：kind 元数据 openRoute（{id} 占位）；空 = 无独立页 */

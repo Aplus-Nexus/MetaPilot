@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react"
 import { History, Lock, Puzzle, Trash2 } from "lucide-react"
-import * as Lucide from "lucide-react"
+import { resolveLucideIcon } from "@/lib/iconRegistry"
 import { toast } from "@/lib/toast"
 
 import { api, type PluginInfo } from "@/lib/api"
@@ -49,8 +49,7 @@ type PluginSource = "core" | "official" | "user"
 /** 插件图标：icon 名为 lucide 图标名（plugin.json 声明），动态解析；未知回退通用 Puzzle */
 function pluginIcon(name?: string): typeof Puzzle {
   if (!name) return Puzzle
-  const Cmp = (Lucide as unknown as Record<string, unknown>)[name]
-  return typeof Cmp === "function" ? (Cmp as typeof Puzzle) : Puzzle
+  return resolveLucideIcon(name, Puzzle)
 }
 
 export default function PluginsPage() {

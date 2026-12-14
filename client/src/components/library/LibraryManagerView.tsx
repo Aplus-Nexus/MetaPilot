@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useNavigate } from "react-router-dom"
-import * as Lucide from "lucide-react"
+import { resolveLucideIcon } from "@/lib/iconRegistry"
 import { BookOpen, CheckSquare, ChevronRight, Copy, FileText, FolderInput, FolderPlus, FolderTree, Trash2, Workflow, X } from "lucide-react"
 
 import { useT } from "@/i18n"
@@ -24,8 +24,7 @@ import {
 /** 文件夹类型图标（kind 元数据 icon，lucide 名） */
 function kindIcon(meta?: FolderKindMeta) {
   if (!meta?.icon) return FolderTree
-  const Cmp = (Lucide as unknown as Record<string, unknown>)[meta.icon]
-  return typeof Cmp === "function" ? (Cmp as typeof FolderTree) : FolderTree
+  return resolveLucideIcon(meta.icon, FolderTree)
 }
 
 /** 文件夹类型打开路由（kind 元数据 openRoute，{id} 占位；空 = 无独立页） */

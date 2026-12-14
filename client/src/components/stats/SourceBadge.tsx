@@ -1,5 +1,5 @@
-import * as Lucide from "lucide-react"
 import { Puzzle } from "lucide-react"
+import { resolveLucideIcon } from "@/lib/iconRegistry"
 
 import { useT } from "@/i18n"
 import { useSettingsStore } from "@/stores/settings"
@@ -9,8 +9,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 /** 插件图标动态解析：icon 元数据为 lucide 图标名（plugin.json 声明），未知回退 Puzzle */
 function pluginIcon(name?: string): typeof Puzzle {
   if (!name) return Puzzle
-  const Cmp = (Lucide as unknown as Record<string, unknown>)[name]
-  return typeof Cmp === "function" ? (Cmp as typeof Puzzle) : Puzzle
+  return resolveLucideIcon(name, Puzzle)
 }
 
 /**
