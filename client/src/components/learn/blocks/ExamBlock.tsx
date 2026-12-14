@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { AlertCircle, BookOpenCheck, CheckCircle2, Clock3, RotateCcw, Send, XCircle } from "lucide-react"
 
 import { Badge } from "@/components/ui/badge"
@@ -163,6 +163,26 @@ function AnswerResult({ question, result }: { question: ExamQuestion; result: Ex
     </div>
   )
 }
+/** 计时器独立订阅秒级状态，避免整卷全部题目每秒重渲染。 */
+function ExamTimer({ deadlineMs, finished, onExpire }: { deadlineMs: number; finished: boolean; onExpire: () => void }) {
+  const [now, setNow] = useState(Date.now())
+  useEffect(() => {
+    setNow(Date.now())
+    if (finished) return
+    const timer = window.setInterval(() => setNow(Date.now()), 1000)
+    return () => window.clearInterval(timer)
+  }, [deadlineMs, finished])
+  const remainingSec = Math.max(0, Math.ceil((deadlineMs - now) / 1000))
+  useEffect(() => {
+    if (remainingSec === 0 && !finished) onExpire()
+  }, [remainingSec, finished, onExpire])
+  return (
+    <div className={cn("flex items-center gap-2 rounded-xl border px-3 py-2 font-mono text-lg font-semibold tabular-nums", remainingSec <= 300 && !finished ? "border-destructive/40 bg-destructive/10 text-destructive" : "bg-background")}>
+      <Clock3 className="size-5" />{clockText(remainingSec)}
+    </div>
+  )
+}
+
 export function ExamBlock({ block, collectionId, sectionId }: { block: Block; collectionId: string; sectionId: string }) {
   const t = useT()
   const { answers, save } = useAnswerCtx()
@@ -183,7 +203,6 @@ export function ExamBlock({ block, collectionId, sectionId }: { block: Block; co
     finished: false,
     examSubmittedCount: 0,
   }))
-  const [now, setNow] = useState(Date.now())
   const [gradingId, setGradingId] = useState("")
   const dirtyRef = useRef(false)
   const hydratedRef = useRef(false)
@@ -204,18 +223,10 @@ export function ExamBlock({ block, collectionId, sectionId }: { block: Block; co
     hydratedRef.current = true
   }, [answers, block.id])
 
-  useEffect(() => {
-    const timer = window.setInterval(() => setNow(Date.now()), 1000)
-    return () => window.clearInterval(timer)
-  }, [])
-
-  const remainingSec = Math.max(0, Math.ceil((exam.deadlineMs - now) / 1000))
-
-  useEffect(() => {
-    if (remainingSec > 0 || exam.finished) return
+  const expireExam = useCallback(() => {
     dirtyRef.current = true
-    setExam((prev) => ({ ...prev, finished: true }))
-  }, [remainingSec, exam.finished])
+    setExam((prev) => (prev.finished ? prev : { ...prev, finished: true }))
+  }, [])
 
   const submittedCount = questions.filter((q) => exam.results[q.id]).length
   const allSubmitted = questions.length > 0 && submittedCount === questions.length
@@ -323,9 +334,7 @@ export function ExamBlock({ block, collectionId, sectionId }: { block: Block; co
               <h3 className="text-xl font-semibold break-words">{title}</h3>
               {instructions && <p className="mt-1 text-sm text-muted-foreground break-words">{instructions}</p>}
             </div>
-            <div className={cn("flex items-center gap-2 rounded-xl border px-3 py-2 font-mono text-lg font-semibold tabular-nums", remainingSec <= 300 && !exam.finished ? "border-destructive/40 bg-destructive/10 text-destructive" : "bg-background")}>
-              <Clock3 className="size-5" />{clockText(remainingSec)}
-            </div>
+            <ExamTimer deadlineMs={exam.deadlineMs} finished={finished} onExpire={expireExam} />
           </div>
 
           <div className="mt-4 grid grid-cols-2 gap-2 text-center sm:grid-cols-4">
