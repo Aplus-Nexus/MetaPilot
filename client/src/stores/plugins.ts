@@ -14,27 +14,38 @@ interface PluginsState {
   isEnabled: (id: string) => boolean
 }
 
+let refreshInFlight: Promise<void> | null = null
+
 export const usePluginsStore = create<PluginsState>((set, get) => ({
   plugins: [],
   loaded: false,
   error: null,
 
-  refresh: async () => {
+  refresh: () => {
+    // App / AppLayout / 插件页在 StrictMode 与并发挂载时可能同时触发刷新。
+    // 单飞保证整个页面生命周期只发一个 /api/plugins，而不是各自重复请求。
+    if (refreshInFlight) return refreshInFlight
     set({ error: null })
-    try {
-      const plugins = await api.listPlugins()
-      set({ plugins, loaded: true, error: null })
-      // 第三方插件带前端 bundle（frontendUrl）且启用 → 运行时动态加载 UI，
-      // frontend.js 执行后经 window.MetaPilotPluginRegistry 注册路由/导航
-      for (const p of plugins) {
-        if (p.frontendUrl && p.enabled) {
-          usePluginRuntime.getState().load(p.id, p.frontendUrl).catch(() => {})
+    const task = (async () => {
+      try {
+        const plugins = await api.listPlugins()
+        set({ plugins, loaded: true, error: null })
+        // 第三方插件带前端 bundle（frontendUrl）且启用 → 运行时动态加载 UI，
+        // frontend.js 执行后经 window.MetaPilotPluginRegistry 注册路由/导航
+        for (const p of plugins) {
+          if (p.frontendUrl && p.enabled) {
+            usePluginRuntime.getState().load(p.id, p.frontendUrl).catch(() => {})
+          }
         }
+      } catch (e) {
+        set({ loaded: false, error: e instanceof Error ? e.message : String(e) })
+        throw e
       }
-    } catch (e) {
-      set({ loaded: false, error: e instanceof Error ? e.message : String(e) })
-      throw e
-    }
+    })()
+    refreshInFlight = task.finally(() => {
+      refreshInFlight = null
+    })
+    return refreshInFlight
   },
 
   setEnabled: async (id, enabled) => {
