@@ -365,15 +365,26 @@ export default function LearnPage() {
     setReadRatio(0)
     autoCompletedRef.current = false
 
-    const onScroll = () => {
+    let frame = 0
+    let lastRatio = -1
+    const measure = () => {
+      frame = 0
       const { scrollTop, clientHeight, scrollHeight } = vp
       // 页面滑动比例：视口底部到达文档顶部的位置占比（0~1）
-      const ratio = scrollHeight > 0 ? (scrollTop + clientHeight) / scrollHeight : 1
-      setReadRatio(Math.max(0, Math.min(1, ratio)))
+      const ratio = Math.max(0, Math.min(1, scrollHeight > 0 ? (scrollTop + clientHeight) / scrollHeight : 1))
+      // 只在千分位变化时提交 React 状态，滚动事件本身合并到下一帧
+      const rounded = Math.round(ratio * 1000) / 1000
+      if (rounded !== lastRatio) {
+        lastRatio = rounded
+        setReadRatio(rounded)
+      }
       // 内容可滚动（确有滑动空间）且用户滚动到接近页面底部时就标记学完
       // （0.95 而非 1，容忍文章底部 padding，避免滚到内容末尾仍差几像素不触发）
       const scrollable = scrollHeight - clientHeight > 4
       if (scrollable && scrollTop > 0 && ratio >= 0.95) markAutoComplete()
+    }
+    const onScroll = () => {
+      if (!frame) frame = window.requestAnimationFrame(measure)
     }
     vp.addEventListener("scroll", onScroll, { passive: true })
     // 组件流渲染完成后的初始复查（校准初始比例，不满一屏时不会误标学完）
@@ -382,6 +393,7 @@ export default function LearnPage() {
 
     return () => {
       vp.removeEventListener("scroll", onScroll)
+      if (frame) window.cancelAnimationFrame(frame)
       window.clearTimeout(t0)
       window.clearTimeout(t1)
     }
