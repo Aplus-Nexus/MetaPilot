@@ -13,8 +13,11 @@ from __future__ import annotations
 import copy
 import hashlib
 import json
+import os
 import shutil
+import tempfile
 import threading
+import time
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
@@ -42,12 +45,57 @@ def _read_json(path: Path, default: Any):
         return default
 
 
-def _write_json(path: Path, data: Any) -> None:
+def _atomic_write_text(path: Path, text: str) -> None:
+    """以唯一临时文件 + fsync + 原子替换写入文本。
+
+    固定 ``.tmp`` 文件名会让并发写互相截断/争抢同一路径，甚至把一个 JSON 的尾部
+    拼到另一个 JSON 后面。唯一临时文件确保每个写者拥有独立文件；fsync 保证
+    替换前内容已落到磁盘，rename 保证读者只会看到完整旧版或完整新版。
+    """
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(path.suffix + ".tmp")
-    with tmp.open("w", encoding="utf-8") as f:
-        json.dump(data, f, ensure_ascii=False, indent=2)
-    tmp.replace(path)
+    fd, temp_name = tempfile.mkstemp(
+        dir=path.parent,
+        prefix=f".{path.name}.",
+        suffix=".tmp",
+        text=True,
+    )
+    temp_path = Path(temp_name)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as f:
+            f.write(text)
+            f.flush()
+            os.fsync(f.fileno())
+        # Windows 上多个写者同时替换同一目标时，杀毒/索引服务偶发短暂持有句柄；
+        # 唯一临时文件已消除内容争用，这里只对瞬时拒绝做有限重试。
+        for attempt in range(20):
+            try:
+                os.replace(temp_path, path)
+                break
+            except PermissionError:
+                if attempt == 19:
+                    raise
+                time.sleep(0.005)
+        if os.name == "posix":
+            # rename 本身的持久化需要同步父目录；个别网络文件系统不支持目录 fsync，
+            # 失败时不能让一次已经成功的内容写入被误报为失败。
+            try:
+                dir_fd = os.open(path.parent, os.O_RDONLY)
+                try:
+                    os.fsync(dir_fd)
+                finally:
+                    os.close(dir_fd)
+            except OSError:
+                pass
+    except BaseException:
+        try:
+            temp_path.unlink(missing_ok=True)
+        except OSError:
+            pass
+        raise
+
+
+def _write_json(path: Path, data: Any) -> None:
+    _atomic_write_text(path, json.dumps(data, ensure_ascii=False, indent=2))
 
 
 # ---------------- 树内定位工具 ----------------
@@ -280,10 +328,9 @@ class LibraryStore:
             "folders": _folders(lib),
         }
         mpf_path = self._lib_path(lib["id"])
-        # 原子写：先写临时文件再替换，避免写入中途崩溃/断电留下半写文件导致库解析失败
-        tmp = mpf_path.with_suffix(mpf_path.suffix + ".tmp")
-        tmp.write_text(mpf_service.serialize_mpf(doc), encoding="utf-8")
-        tmp.replace(mpf_path)
+        # 原子写：唯一临时文件 + fsync + 替换，避免并发写争用同一 .tmp，
+        # 也避免写入中途崩溃/断电留下半写文件导致库解析失败。
+        _atomic_write_text(mpf_path, mpf_service.serialize_mpf(doc))
         # 写入后立即失效缓存，保证「改完内容立刻读到新内容」（否则同请求内的后续读取会拿到旧树）
         self._invalidate_lib_cache(lib["id"])
         self._refresh_index_item(lib)
